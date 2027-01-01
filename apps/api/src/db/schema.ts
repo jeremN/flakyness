@@ -35,6 +35,9 @@ export const projects = pgTable('projects', {
   flakeThreshold: decimal('flake_threshold', { precision: 5, scale: 4 }),
   windowDays: integer('window_days'),
   minRuns: integer('min_runs'),
+  // Branch whose history decides the "broken" verdict (services/verdict.ts);
+  // NULL means DEFAULT_BRANCH ('main').
+  defaultBranch: varchar('default_branch', { length: 255 }),
   // Admin-set outbound webhook for flaky-test transition notifications; NULL
   // means "no webhook configured". Set only via the admin-token PATCH route
   // (same trust level as the operator's shell) — no SSRF deny-list in v1.

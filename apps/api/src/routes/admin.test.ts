@@ -583,6 +583,33 @@ describeAdmin('Admin API Integration Tests', () => {
       expect((await clearedRes.json()).project.webhookKind).toBeNull();
     });
 
+    it('sets, lists and clears defaultBranch', async () => {
+      const projectId = await createProject('default-branch-set');
+      const patch = (defaultBranch: unknown) =>
+        app.request(`/api/v1/admin/projects/${projectId}`, {
+          method: 'PATCH',
+          headers: {
+            Authorization: `Bearer ${adminToken}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ defaultBranch }),
+        });
+
+      const setRes = await patch(' develop ');
+      expect(setRes.status).toBe(200);
+      expect((await setRes.json()).project.defaultBranch).toBe('develop');
+
+      const listRes = await app.request('/api/v1/admin/projects', {
+        headers: { Authorization: `Bearer ${adminToken}` },
+      });
+      const listed = (await listRes.json()).projects.find((p: any) => p.id === projectId);
+      expect(listed.defaultBranch).toBe('develop');
+
+      expect((await patch('   ')).status).toBe(400);
+      expect((await patch('x'.repeat(256))).status).toBe(400);
+      expect((await (await patch(null)).json()).project.defaultBranch).toBeNull();
+    });
+
     it('rejects an invalid webhookKind', async () => {
       const projectId = await createProject('webhook-kind-invalid');
       const res = await app.request(`/api/v1/admin/projects/${projectId}`, {

@@ -57,6 +57,7 @@ export const actions = {
     }
     raw.webhookUrl = String(form.get('webhookUrl') ?? '');
     raw.webhookKind = String(form.get('webhookKind') ?? '');
+    raw.defaultBranch = String(form.get('defaultBranch') ?? '');
 
     const { valid, errors } = validateConfigForm(raw);
     if (!valid) return fail(400, { action: 'patch', errors });

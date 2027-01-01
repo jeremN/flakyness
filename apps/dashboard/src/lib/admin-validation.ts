@@ -49,6 +49,10 @@ export function validateWebhookKind(raw: string): string | null {
   return null;
 }
 
+export function validateDefaultBranch(raw: string): string | null {
+  return raw.trim().length > 255 ? 'must be at most 255 characters' : null;
+}
+
 export interface ValidationResult {
   valid: boolean;
   errors: Record<string, string>;
@@ -64,6 +68,9 @@ export function validateConfigForm(input: Record<string, string>): ValidationRes
   if (urlMsg) errors.webhookUrl = urlMsg;
   const kindMsg = validateWebhookKind(input.webhookKind ?? '');
   if (kindMsg) errors.webhookKind = kindMsg;
+
+  const branchMsg = validateDefaultBranch(input.defaultBranch ?? '');
+  if (branchMsg) errors.defaultBranch = branchMsg;
 
   // Cross-field: retentionDays must not undercut windowDays. Only checked when
   // BOTH are present and finite (mirrors the API's post-parse refine).
@@ -96,6 +103,8 @@ export function buildConfigPatch(
   patch.webhookUrl = urlV === '' ? null : urlV;
   const kindV = (raw.webhookKind ?? '').trim();
   patch.webhookKind = kindV === '' ? null : kindV;
+  const branchV = (raw.defaultBranch ?? '').trim();
+  patch.defaultBranch = branchV === '' ? null : branchV;
   patch.autoQuarantineEnabled = autoQuarantineEnabled;
   return patch;
 }

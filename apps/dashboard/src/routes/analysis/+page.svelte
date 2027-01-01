@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { PageData } from './$types';
   import { formatDate } from '#lib/format.js';
+  import { verdictBadgeClass, verdictLabel, verdictReason, verdictSummary } from '#lib/verdict.js';
 
   interface Props {
     data: PageData;
@@ -73,6 +74,14 @@
     {data.analysis.flakyTests.length} of {data.analysis.allTests.length} tests flaky at &ge;{(data.analysis.threshold * 100).toFixed(0)}% over {data.analysis.windowDays} days
   </p>
 
+  {#if data.analysis.allTests.length > 0}
+    <p class="text-muted text-sm mb-4">
+      Health verdict (preview): {verdictSummary(data.analysis.allTests)}. It compares results on the
+      same commit and on <span class="font-mono">{data.analysis.defaultBranch}</span>, and does not
+      affect quarantine or notifications.
+    </p>
+  {/if}
+
   {#if data.analysis.allTests.length === 0}
     <div class="card p-12 flex flex-col items-center justify-center text-center">
       <div class="icon-circle icon-circle-green mb-4 w-16 h-16 text-2xl">🎉</div>
@@ -91,6 +100,7 @@
             <th class="py-4 px-4 font-medium">Failed</th>
             <th class="py-4 px-4 font-medium">Flaky</th>
             <th class="py-4 px-4 font-medium">Flake Rate</th>
+            <th class="py-4 px-4 font-medium">Verdict</th>
             <th class="py-4 px-4 font-medium">Last Seen</th>
           </tr>
         </thead>
@@ -135,6 +145,12 @@
                     {(test.flakeRate * 100).toFixed(1)}%
                   </span>
                 </div>
+              </td>
+              <td class="py-4 px-4">
+                <span class="badge {verdictBadgeClass(test.verdict)}">{verdictLabel(test.verdict)}</span>
+                {#if verdictReason(test, data.analysis.defaultBranch)}
+                  <p class="text-xs text-muted mt-1">{verdictReason(test, data.analysis.defaultBranch)}</p>
+                {/if}
               </td>
               <td class="py-4 px-4 text-muted text-sm">
                 {formatDate(test.lastSeen)}

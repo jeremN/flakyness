@@ -14,6 +14,7 @@ const project = (over: Partial<AdminProject> = {}): AdminProject => ({
   flakeThreshold: 0.1,
   windowDays: 14,
   minRuns: 5,
+  defaultBranch: null,
   webhookUrl: null,
   webhookKind: null,
   retentionDays: 30,

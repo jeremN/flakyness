@@ -44,6 +44,7 @@ const project = {
   flakeThreshold: 0.1,
   windowDays: 14,
   minRuns: 5,
+  defaultBranch: null,
   webhookUrl: null,
   webhookKind: null,
   retentionDays: 30,
@@ -175,12 +176,13 @@ describe('admin/[projectId] patch action', () => {
   it('builds a full patch (empty ⇒ null) and calls the API on valid input', async () => {
     mockedPatch.mockResolvedValue({});
     const result = (await actions.patch(
-      formEvent({ windowDays: '20', flakeThreshold: '', webhookKind: 'slack' })
+      formEvent({ windowDays: '20', flakeThreshold: '', webhookKind: 'slack', defaultBranch: 'develop' })
     )) as any;
     expect(mockedPatch).toHaveBeenCalledWith('p1', expect.objectContaining({
       windowDays: 20,
       flakeThreshold: null,
       webhookKind: 'slack',
+      defaultBranch: 'develop',
       autoQuarantineEnabled: false,
     }));
     expect(result).toMatchObject({ action: 'patch', success: true });

@@ -58,11 +58,22 @@ export interface TestFlakiness {
   lastSeen: string;
 }
 
+// Mirrors apps/api/src/services/verdict.ts.
+export type Verdict = 'healthy' | 'flaky' | 'broken' | 'failing' | 'insufficient-data';
+
+export interface TestAnalysis extends TestFlakiness {
+  verdict: Verdict;
+  unstableCommits: number;
+  totalCommits: number;
+  consecutiveFailures: number;
+}
+
 export interface AnalysisResponse {
   windowDays: number;
   threshold: number;
-  flakyTests: TestFlakiness[];
-  allTests: TestFlakiness[];
+  defaultBranch: string;
+  flakyTests: TestAnalysis[];
+  allTests: TestAnalysis[];
 }
 
 export type TrendDirection = 'improving' | 'worsening' | 'stable' | 'insufficient-data';
@@ -147,6 +158,7 @@ export interface AdminProject {
   flakeThreshold: number | null;
   windowDays: number | null;
   minRuns: number | null;
+  defaultBranch: string | null;
   webhookUrl: string | null;
   webhookKind: 'slack' | 'generic' | null;
   retentionDays: number | null;

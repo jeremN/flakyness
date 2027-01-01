@@ -348,9 +348,14 @@ within a single one).
 Open http://localhost:5173 (or your production URL) to see:
 
 ### Overview Page
-- **Active Flaky Tests** - Tests currently marked as flaky
-- **Flake Rate Trend** - 7-day chart of your flake rate
-- **Recent Test Runs** - Latest pipeline results
+- **Health** - How many tests are broken, failing, unstable or healthy on your default branch
+- **Needs attention** - The tests to look at first, with the reason, the last error and the latest results. Mute one here
+- **Problems today** - Failures and tests that passed on retry, per day over 14 days
+- **Latest runs** - Latest pipeline results
+
+Until the first report arrives, this page shows the steps to send it.
+
+The dashboard follows the light or dark theme of your system.
 
 ### Flaky Tests Page
 - Filter by status: Active, Resolved, All

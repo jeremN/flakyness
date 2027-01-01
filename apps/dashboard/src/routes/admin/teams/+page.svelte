@@ -72,19 +72,19 @@
 </svelte:head>
 
 <div class="mb-8">
-  <a href="/admin" class="text-sm text-purple-600 hover:underline">&larr; Back to admin</a>
-  <h1 class="text-2xl font-bold text-gray-900 mt-2">Teams</h1>
+  <a href="/admin" class="text-sm text-link hover:underline">&larr; Back to admin</a>
+  <h1 class="text-2xl font-bold text-fg mt-2">Teams</h1>
   <p class="text-muted">Manage teams, their membership, and project ownership.</p>
 </div>
 
 {#if form?.error}
-  <div role="alert" class="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 mb-6 max-w-2xl">
+  <div role="alert" class="rounded-lg border border-edge bg-danger-soft px-4 py-3 text-sm text-danger-text mb-6 max-w-2xl">
     {form.error}
   </div>
 {/if}
 
 {#if form?.success && form.orphanedProjects !== undefined}
-  <div class="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700 mb-6 max-w-2xl">
+  <div class="rounded-lg border border-edge bg-success-soft px-4 py-3 text-sm text-success-text mb-6 max-w-2xl">
     Team deleted. {form.orphanedProjects}
     {form.orphanedProjects === 1 ? 'project' : 'projects'} became unassigned.
   </div>
@@ -92,10 +92,10 @@
 
 <!-- Create team -->
 <section class="card p-6 max-w-lg mb-8">
-  <h2 class="text-lg font-semibold text-gray-900 mb-4">Create team</h2>
+  <h2 class="text-lg font-semibold text-fg mb-4">Create team</h2>
   <form method="POST" action="?/create" use:enhance class="flex items-end gap-3">
     <div class="flex-1">
-      <label for="name" class="block text-sm font-medium text-gray-700 mb-1">Team name</label>
+      <label for="name" class="block text-sm font-medium text-fg mb-1">Team name</label>
       <input
         id="name"
         name="name"
@@ -110,24 +110,24 @@
 
 {#if teams.length === 0}
   <div class="card p-12 text-center">
-    <h3 class="text-lg font-semibold text-gray-900 mb-2">No teams yet</h3>
+    <h3 class="text-lg font-semibold text-fg mb-2">No teams yet</h3>
     <p class="text-muted">Create a team above to start assigning projects and members.</p>
   </div>
 {:else}
-  <div class="card overflow-hidden">
+  <div class="card overflow-x-auto">
     <table class="w-full">
       <thead>
-        <tr class="text-left text-xs text-muted uppercase tracking-wider border-b border-subtle-light bg-gray-50">
+        <tr class="text-left text-xs text-muted uppercase tracking-wider border-b border-subtle-light bg-subtle">
           <th class="py-4 px-4 font-medium">Team</th>
           <th class="py-4 px-4 font-medium">Members</th>
           <th class="py-4 px-4 font-medium">Projects</th>
           <th class="py-4 px-4 font-medium"></th>
         </tr>
       </thead>
-      <tbody class="divide-y divide-gray-100">
+      <tbody class="divide-y divide-hair">
         {#each teams as team (team.id)}
-          <tr class="hover:bg-gray-50 transition-colors">
-            <td class="py-4 px-4 font-medium text-gray-900">
+          <tr class="hover:bg-subtle transition-colors">
+            <td class="py-4 px-4 font-medium text-fg">
               {#if renamingTeamId === team.id}
                 <form method="POST" action="?/rename" use:enhance={enhanceRename} class="flex items-center gap-2">
                   <input type="hidden" name="teamId" value={team.id} />
@@ -146,7 +146,7 @@
                   <span>{team.name}</span>
                   <button
                     type="button"
-                    class="text-xs text-purple-600 hover:underline"
+                    class="text-xs text-link hover:underline"
                     onclick={() => startRename(team.id)}
                   >Rename</button>
                 </div>
@@ -164,10 +164,10 @@
             {@const members = membersOfTeam(users, team.id)}
             {@const available = usersAvailableForTeam(users, team.id)}
             <tr>
-              <td colspan="4" class="bg-gray-50 px-4 py-4">
+              <td colspan="4" class="bg-subtle px-4 py-4">
                 <div class="flex flex-col gap-4 max-w-2xl">
                   <div>
-                    <h3 class="text-sm font-semibold text-gray-900 mb-2">Members</h3>
+                    <h3 class="text-sm font-semibold text-fg mb-2">Members</h3>
                     {#if members.length === 0}
                       <p class="text-sm text-muted">No members yet.</p>
                     {:else}
@@ -191,7 +191,7 @@
                             <form method="POST" action="?/removeMember" use:enhance>
                               <input type="hidden" name="teamId" value={team.id} />
                               <input type="hidden" name="userId" value={member.userId} />
-                              <button type="submit" class="pill-btn pill-btn-ghost text-xs text-red-600">Remove</button>
+                              <button type="submit" class="pill-btn pill-btn-ghost text-xs text-danger-text">Remove</button>
                             </form>
                           </li>
                         {/each}
@@ -203,7 +203,7 @@
                     <form method="POST" action="?/addMember" use:enhance class="flex items-end gap-2">
                       <input type="hidden" name="teamId" value={team.id} />
                       <div>
-                        <label for="userId-{team.id}" class="block text-xs font-medium text-gray-700 mb-1">
+                        <label for="userId-{team.id}" class="block text-xs font-medium text-fg mb-1">
                           Add member
                         </label>
                         <select
@@ -217,7 +217,7 @@
                         </select>
                       </div>
                       <div>
-                        <label for="role-{team.id}" class="block text-xs font-medium text-gray-700 mb-1">Role</label>
+                        <label for="role-{team.id}" class="block text-xs font-medium text-fg mb-1">Role</label>
                         <select id="role-{team.id}" name="role" class="border border-subtle rounded-lg px-2 py-1 text-sm">
                           <option value="member">Member</option>
                           <option value="team_admin">Team admin</option>
@@ -235,10 +235,10 @@
                     {#if confirmingDeleteId === team.id}
                       <form method="POST" action="?/delete" use:enhance={enhanceDelete} class="flex flex-col gap-2 max-w-sm">
                         <input type="hidden" name="teamId" value={team.id} />
-                        <p class="text-sm text-red-700">
+                        <p class="text-sm text-danger-text">
                           Its {team.projectCount} projects will become unassigned, not deleted.
                         </p>
-                        <label for="confirmName-{team.id}" class="text-sm text-gray-700">
+                        <label for="confirmName-{team.id}" class="text-sm text-fg">
                           Type <span class="font-mono font-semibold">{team.name}</span> to confirm:
                         </label>
                         <input
@@ -262,7 +262,7 @@
                     {:else}
                       <button
                         type="button"
-                        class="pill-btn pill-btn-ghost text-xs text-red-600"
+                        class="pill-btn pill-btn-ghost text-xs text-danger-text"
                         onclick={() => startDelete(team.id)}
                       >Delete team</button>
                     {/if}

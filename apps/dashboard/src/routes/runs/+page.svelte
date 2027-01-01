@@ -16,7 +16,7 @@
 
 <!-- Header -->
 <div class="mb-8">
-  <h1 class="text-2xl font-bold text-gray-900 mb-1">Test Runs</h1>
+  <h1 class="text-2xl font-bold text-fg mb-1">Test Runs</h1>
   {#if data.currentProject}
     <p class="text-muted">Project: {data.currentProject.name}</p>
   {/if}
@@ -25,14 +25,14 @@
 {#if data.runs.length === 0}
   <div class="card p-12 flex flex-col items-center justify-center text-center">
     <div class="icon-circle icon-circle-blue mb-4 w-16 h-16 text-2xl">🧪</div>
-    <h3 class="text-lg font-semibold text-gray-900 mb-2">No Test Runs Yet</h3>
+    <h3 class="text-lg font-semibold text-fg mb-2">No Test Runs Yet</h3>
     <p class="text-muted">Submit your first Playwright report to see results here.</p>
   </div>
 {:else}
-  <div class="card overflow-hidden">
+  <div class="card overflow-x-auto">
     <table class="w-full">
       <thead>
-        <tr class="text-left text-xs text-muted uppercase tracking-wider border-b border-subtle-light bg-gray-50">
+        <tr class="text-left text-xs text-muted uppercase tracking-wider border-b border-subtle-light bg-subtle">
           <th class="py-4 px-4 font-medium">Branch</th>
           <th class="py-4 px-4 font-medium">Commit</th>
           <th class="py-4 px-4 font-medium">Pipeline</th>
@@ -44,11 +44,11 @@
           <th class="py-4 px-4 font-medium">Date</th>
         </tr>
       </thead>
-      <tbody class="divide-y divide-gray-100">
+      <tbody class="divide-y divide-hair">
         {#each data.runs as run}
           {@const passRate = getPassRate(run)}
           <tr
-            class="hover:bg-gray-50 transition-colors cursor-pointer"
+            class="hover:bg-subtle transition-colors cursor-pointer"
             onclick={() => goto(`/runs/${run.id}?project=${data.currentProject?.id ?? ''}`)}
           >
             <td class="py-4 px-4">
@@ -66,13 +66,13 @@
             </td>
             <td class="py-4 px-4">
               <div class="flex items-center gap-3">
-                <div class="w-16 bg-gray-100 rounded-full h-1.5 overflow-hidden">
+                <div class="w-16 bg-track rounded-full h-1.5 overflow-hidden">
                   <div
-                    class="h-full rounded-full transition-all {passRate >= 90 ? 'bg-green-500' : passRate >= 70 ? 'bg-yellow-500' : 'bg-red-500'}"
+                    class="h-full rounded-full transition-all {passRate >= 90 ? 'bg-success' : passRate >= 70 ? 'bg-warning' : 'bg-danger'}"
                     style="width: {passRate}%"
                   ></div>
                 </div>
-                <span class="text-sm font-semibold {passRate >= 90 ? 'text-green-600' : passRate >= 70 ? 'text-yellow-600' : 'text-red-600'}">
+                <span class="text-sm font-semibold {passRate >= 90 ? 'text-success-text' : passRate >= 70 ? 'text-warning-text' : 'text-danger-text'}">
                   {passRate.toFixed(0)}%
                 </span>
               </div>

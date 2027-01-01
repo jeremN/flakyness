@@ -30,6 +30,6 @@ describe('runs/+page', () => {
         passed: 9, failed: 1, flaky: 0, totalTests: 10, createdAt: '2026-03-15T10:00:00Z' },
     ] } } });
     await expect.element(page.getByText('90%')).toBeInTheDocument();
-    expect(document.querySelector('.text-green-600')).not.toBeNull();
+    expect(document.querySelector('.text-success-text')).not.toBeNull();
   });
 });

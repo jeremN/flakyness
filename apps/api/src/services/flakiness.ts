@@ -145,7 +145,7 @@ export function computeFlakiness(
 }
 
 /** Every result of a project within the window, newest first. */
-async function loadWindowResults(
+export async function loadWindowResults(
   projectId: string,
   windowDays: number
 ): Promise<(ResultRow & VerdictRow)[]> {

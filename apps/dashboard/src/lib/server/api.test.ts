@@ -256,22 +256,15 @@ describe('lib/api', () => {
     expect(calledUrl).toContain('/projects/p1/analysis?days=14&threshold=0.05');
   });
 
-  it('getFlakeTrend passes a null entry in `rates` straight through (no coercion to 0)', async () => {
-    const fetchMock = vi.fn(async (_url: string) =>
-      new Response(JSON.stringify({ days: ['Jul 12', 'Jul 13'], rates: [null, 1.2] }), { status: 200 })
-    );
+  it('getProjectHealth reads the health endpoint and keeps a null day null', async () => {
+    const daily = [{ date: '2026-07-12', runs: 0, failed: null, retried: null }];
+    const fetchMock = vi.fn(async (_url: string) => new Response(JSON.stringify({ daily }), { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
 
-    const result = await createApi(null, null).getFlakeTrend('p1', 7);
+    const result = await createApi(null, null).getProjectHealth('p1');
 
-    // Explicit === null: a fetcher that JSON.parse'd `null` into `0` (or a
-    // type cast that silently widened it) would pass a `toEqual` check with
-    // loose equality but fail this one.
-    expect(result.rates[0] === null).toBe(true);
-    expect(result.rates[1]).toBe(1.2);
-
-    const calledUrl = fetchMock.mock.calls[0][0] as string;
-    expect(calledUrl).toContain('/projects/p1/trend?days=7');
+    expect(result.daily).toEqual(daily);
+    expect(fetchMock.mock.calls[0][0] as string).toMatch(/\/api\/v1\/projects\/p1\/health$/);
   });
 
   it('getTestTrend encodes the test name and builds the URL with project and days', async () => {

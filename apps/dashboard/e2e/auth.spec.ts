@@ -126,7 +126,7 @@ test.describe('authentication', () => {
     await expect(page).toHaveURL(/\/$/);
     await page.reload();
     await expect(page).toHaveURL(/\/$/);
-    await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Account/ })).toBeVisible();
 
     // 3) Signing in again with the now-permanent password lands directly on
     // / — mustChangePassword is cleared, so there's no second forced detour.
@@ -141,6 +141,7 @@ test.describe('authentication', () => {
     // isn't under authRateLimit (apiRateLimit's much looser 100/min
     // instead) and doesn't add to the budget this test is already careful
     // about above.
+    await page.getByRole('button', { name: /^Account/ }).click();
     await page.getByRole('button', { name: 'Sign out' }).click();
     await expect(page).toHaveURL(/\/login$/);
 

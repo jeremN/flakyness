@@ -739,6 +739,62 @@ Results are matched by test name. If separate jobs upload the same test name
 for the same commit from different environments (for example one browser per
 job), a failure in only one of them reads as instability.
 
+#### Get Project Health
+
+```http
+GET /api/v1/projects/:id/health
+```
+
+One call with everything the dashboard's home page shows. Computed live from
+stored results, over the project's own `windowDays`, `flakeThreshold` and
+`minRuns`. Takes no query parameters. Responds `404` if the project doesn't
+exist.
+
+**Response:**
+```json
+{
+  "windowDays": 14,
+  "minRuns": 3,
+  "defaultBranch": "main",
+  "lastRunAt": "2024-12-11T12:00:00.000Z",
+  "totalTests": 25,
+  "counts": { "broken": 1, "failing": 0, "flaky": 2, "healthy": 21, "insufficient-data": 1 },
+  "attentionCounts": { "broken": 1, "failing": 0, "flaky": 1 },
+  "attention": [
+    {
+      "testName": "Orders > downloads an invoice",
+      "verdict": "broken",
+      "unstableCommits": 0,
+      "totalCommits": 20,
+      "consecutiveFailures": 6,
+      "failingSince": "2024-12-10T06:00:00.000Z",
+      "recent": ["passed", "failed", "failed", "failed", "failed", "failed", "failed"],
+      "lastError": "TimeoutError: locator.click: Timeout 30000ms exceeded.",
+      "flakyTestId": "9b2c0f0e-6a3b-4c43-8a59-2f1f6a0d7a11"
+    }
+  ],
+  "muted": { "total": 1, "firstName": "Home > loads under 3 seconds" },
+  "daily": [
+    { "date": "2024-12-10", "runs": 0, "failed": null, "retried": null },
+    { "date": "2024-12-11", "runs": 4, "failed": 7, "retried": 6 }
+  ]
+}
+```
+
+- `counts` covers every test of the window, by [verdict](#health-verdict).
+  `attention` and `attentionCounts` cover the `broken`, `failing` and `flaky`
+  tests that are **not muted**. `attention` is sorted worst first and holds at
+  most 50 tests.
+- `lastRunAt` is the latest run ever received, inside the window or not. It is
+  `null` for a project that never received a report.
+- `recent` holds up to 12 results, oldest first, skipped ones left out. For
+  `broken` and `failing` it covers the default branch only, like the verdict.
+- `lastError` is the first line of the latest error, cut at 300 characters.
+- `flakyTestId` is the id to [mute](#mute--unmute-a-flaky-test) the test with. It is `null`
+  when the test has no flaky-test record.
+- `daily` holds 14 UTC days, today last, all branches together. `failed` and
+  `retried` are `null`, not `0`, on a day without runs.
+
 #### Get Flake Rate Trend
 
 ```http

@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { PageData } from './$types';
   import { enhance } from '$app/forms';
+  import TestsTabs from '#lib/components/TestsTabs.svelte';
   import { formatDate } from '#lib/format.js';
   import { flakyStatusBadgeClass } from '#lib/status.js';
   import { appendProjectParam } from '#lib/href.js';
@@ -22,11 +23,13 @@
 
 <!-- Header -->
 <div class="mb-8">
-  <h1 class="text-2xl font-bold text-gray-900 mb-1">Flaky Tests</h1>
+  <h1 class="text-2xl font-bold text-fg mb-1">Flaky Tests</h1>
   {#if data.currentProject}
     <p class="text-muted">Project: {data.currentProject.name}</p>
   {/if}
 </div>
+
+<TestsTabs projectId={data.currentProject?.id} />
 
 <!-- Filters -->
 <div class="flex gap-2 mb-6">
@@ -59,7 +62,7 @@
 {#if data.flakyTests.length === 0}
   <div class="card p-12 flex flex-col items-center justify-center text-center">
     <div class="icon-circle icon-circle-green mb-4 w-16 h-16 text-2xl">🎉</div>
-    <h3 class="text-lg font-semibold text-gray-900 mb-2">
+    <h3 class="text-lg font-semibold text-fg mb-2">
       {#if data.status === 'active'}
         No active flaky tests!
       {:else}
@@ -69,10 +72,10 @@
     <p class="text-muted">Your test suite is looking healthy.</p>
   </div>
 {:else}
-  <div class="card overflow-hidden">
+  <div class="card overflow-x-auto">
     <table class="w-full">
       <thead>
-        <tr class="text-left text-xs text-muted uppercase tracking-wider border-b border-subtle-light bg-gray-50">
+        <tr class="text-left text-xs text-muted uppercase tracking-wider border-b border-subtle-light bg-subtle">
           <th class="py-4 px-4 font-medium">Test Name</th>
           <th class="py-4 px-4 font-medium">File</th>
           <th class="py-4 px-4 font-medium">Flake Rate</th>
@@ -85,13 +88,13 @@
           {/if}
         </tr>
       </thead>
-      <tbody class="divide-y divide-gray-100">
+      <tbody class="divide-y divide-hair">
         {#each data.flakyTests as test}
-          <tr class="hover:bg-gray-50 transition-colors">
+          <tr class="hover:bg-subtle transition-colors">
             <td class="py-4 px-4 max-w-md">
               <a 
                 href="/tests/{encodeURIComponent(test.testName)}?project={data.currentProject?.id}" 
-                class="text-purple-600 hover:text-purple-700 font-medium hover:underline"
+                class="text-link font-medium hover:underline"
               >
                 {test.testName}
               </a>
@@ -101,13 +104,13 @@
             </td>
             <td class="py-4 px-4">
               <div class="flex items-center gap-3">
-                <div class="w-16 bg-gray-100 rounded-full h-1.5 overflow-hidden">
+                <div class="w-16 bg-track rounded-full h-1.5 overflow-hidden">
                   <div 
-                    class="bg-orange-500 h-full rounded-full" 
+                    class="bg-warning h-full rounded-full" 
                     style="width: {Math.min(parseFloat(test.flakeRate) * 100, 100)}%"
                   ></div>
                 </div>
-                <span class="text-sm font-semibold text-gray-900">
+                <span class="text-sm font-semibold text-fg">
                   {(parseFloat(test.flakeRate) * 100).toFixed(1)}%
                 </span>
               </div>

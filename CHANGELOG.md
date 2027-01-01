@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- New overview page: the health of the project, the tests that need attention
+  with their last error and latest results, and the problems of each day.
+  A project without reports shows how to send the first one.
+- New navigation: project menu with a filter, test search (Ctrl+K or ⌘K), and
+  a menu that works on a phone.
+- Dark theme, following the system setting.
+- `GET /api/v1/projects/:id/health` returns the data of the overview page.
+- The flake rate trend of the whole project left the overview page. The trend
+  of each test is still on the page of the test, and the API is unchanged.
+
 ## 0.1.0 (2027-01-01)
 
 First published version. Docker images for the API and the dashboard, and a

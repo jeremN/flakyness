@@ -70,8 +70,8 @@
 </svelte:head>
 
 <div class="mb-8">
-  <a href="/admin/{project.id}" class="text-sm text-purple-600 hover:underline">&larr; Back to {project.name}</a>
-  <h1 class="text-2xl font-bold text-gray-900 mt-2">Quarantine rules</h1>
+  <a href="/admin/{project.id}" class="text-sm text-link hover:underline">&larr; Back to {project.name}</a>
+  <h1 class="text-2xl font-bold text-fg mt-2">Quarantine rules</h1>
   <p class="text-muted">
     Evaluated top-to-bottom; the first matching rule wins. No match falls back to the project's
     quarantine threshold.
@@ -79,12 +79,12 @@
 </div>
 
 {#if (form?.action === 'reorder' || form?.action === 'toggle' || form?.action === 'delete') && form.message}
-  <p class="text-sm text-red-600 mb-3">{form.message}</p>
+  <p class="text-sm text-danger-text mb-3">{form.message}</p>
 {/if}
 
 <section class="card p-6 max-w-3xl mb-8">
   <div class="flex items-center justify-between mb-4">
-    <h2 class="text-lg font-semibold text-gray-900">Rules ({rules.length})</h2>
+    <h2 class="text-lg font-semibold text-fg">Rules ({rules.length})</h2>
     <button type="button" class="pill-btn pill-btn-primary" onclick={openCreate}>+ Add rule</button>
   </div>
 
@@ -109,7 +109,7 @@
                 type="submit"
                 disabled={i === 0}
                 aria-label="Move up"
-                class="text-gray-500 disabled:opacity-30 disabled:cursor-not-allowed"
+                class="text-fg-muted disabled:opacity-30 disabled:cursor-not-allowed"
               >▲</button>
             </form>
             <form method="POST" action="?/reorder" use:enhance>
@@ -119,20 +119,20 @@
                 type="submit"
                 disabled={i === rules.length - 1}
                 aria-label="Move down"
-                class="text-gray-500 disabled:opacity-30 disabled:cursor-not-allowed"
+                class="text-fg-muted disabled:opacity-30 disabled:cursor-not-allowed"
               >▼</button>
             </form>
           </div>
 
           <div class="flex-1 min-w-0">
-            {#if rule.name}<span class="text-sm font-medium text-gray-900 block">{rule.name}</span>{/if}
-            <span class="text-sm text-gray-700 block truncate">{describeRule(rule)}</span>
+            {#if rule.name}<span class="text-sm font-medium text-fg block">{rule.name}</span>{/if}
+            <span class="text-sm text-fg block truncate">{describeRule(rule)}</span>
           </div>
 
           <span
             class="text-xs px-2 py-0.5 rounded-full {rule.action === 'exempt'
-              ? 'bg-blue-100 text-blue-700'
-              : 'bg-amber-100 text-amber-700'}"
+              ? 'bg-subtle text-fg-muted'
+              : 'bg-warning-soft text-warning-text'}"
           >{rule.action}</span>
 
           <form method="POST" action="?/toggle" use:enhance>
@@ -148,14 +148,14 @@
           {#if confirmingDelete === rule.id}
             <form method="POST" action="?/delete" use:enhance class="flex items-center gap-1">
               <input type="hidden" name="ruleId" value={rule.id} />
-              <span class="text-xs text-red-600">Delete?</span>
+              <span class="text-xs text-danger-text">Delete?</span>
               <button type="submit" class="pill-btn bg-red-600 text-white text-xs">Yes</button>
               <button type="button" class="pill-btn pill-btn-ghost text-xs" onclick={() => (confirmingDelete = null)}>No</button>
             </form>
           {:else}
             <button
               type="button"
-              class="pill-btn pill-btn-ghost text-xs text-red-600"
+              class="pill-btn pill-btn-ghost text-xs text-danger-text"
               onclick={() => (confirmingDelete = rule.id)}
             >Delete</button>
           {/if}
@@ -167,7 +167,7 @@
 
 {#if editing !== null}
   <section class="card p-6 max-w-3xl mb-8">
-    <h2 class="text-lg font-semibold text-gray-900 mb-4">
+    <h2 class="text-lg font-semibold text-fg mb-4">
       {editing === 'new' ? 'Add rule' : 'Edit rule'}
     </h2>
     <form
@@ -181,27 +181,27 @@
       {/if}
 
       <div>
-        <label for="name" class="block text-sm font-medium text-gray-700 mb-1">Name (optional)</label>
+        <label for="name" class="block text-sm font-medium text-fg mb-1">Name (optional)</label>
         <input id="name" name="name" type="text" value={editingRule?.name ?? ''} class="w-full border border-subtle rounded-lg px-3 py-2 text-sm" />
       </div>
 
       <div class="grid grid-cols-3 gap-3">
         <div>
-          <label for="selectorBranch" class="block text-sm font-medium text-gray-700 mb-1">Branch glob</label>
+          <label for="selectorBranch" class="block text-sm font-medium text-fg mb-1">Branch glob</label>
           <input id="selectorBranch" name="selectorBranch" type="text" placeholder="main" value={editingRule?.selectorBranch ?? ''} class="w-full border border-subtle rounded-lg px-3 py-2 text-sm" />
         </div>
         <div>
-          <label for="selectorFile" class="block text-sm font-medium text-gray-700 mb-1">File glob</label>
+          <label for="selectorFile" class="block text-sm font-medium text-fg mb-1">File glob</label>
           <input id="selectorFile" name="selectorFile" type="text" placeholder="*e2e*" value={editingRule?.selectorFile ?? ''} class="w-full border border-subtle rounded-lg px-3 py-2 text-sm" />
         </div>
         <div>
-          <label for="selectorTag" class="block text-sm font-medium text-gray-700 mb-1">Tag</label>
+          <label for="selectorTag" class="block text-sm font-medium text-fg mb-1">Tag</label>
           <input id="selectorTag" name="selectorTag" type="text" value={editingRule?.selectorTag ?? ''} class="w-full border border-subtle rounded-lg px-3 py-2 text-sm" />
         </div>
       </div>
 
       <div>
-        <label for="action" class="block text-sm font-medium text-gray-700 mb-1">Action</label>
+        <label for="action" class="block text-sm font-medium text-fg mb-1">Action</label>
         <select id="action" name="action" bind:value={formAction} class="w-full border border-subtle rounded-lg px-3 py-2 text-sm">
           <option value="quarantine">Quarantine</option>
           <option value="exempt">Exempt</option>
@@ -210,7 +210,7 @@
 
       {#if formAction === 'quarantine'}
         <div>
-          <label for="conditionType" class="block text-sm font-medium text-gray-700 mb-1">Condition</label>
+          <label for="conditionType" class="block text-sm font-medium text-fg mb-1">Condition</label>
           <select id="conditionType" name="conditionType" bind:value={formCondition} class="w-full border border-subtle rounded-lg px-3 py-2 text-sm">
             <option value="flake_rate">Flake rate</option>
             <option value="consecutive">Consecutive failures</option>
@@ -220,52 +220,52 @@
         {#if formCondition === 'flake_rate'}
           <div class="grid grid-cols-3 gap-3">
             <div>
-              <label for="flakeThreshold" class="block text-sm font-medium text-gray-700 mb-1">Threshold (0–1)</label>
+              <label for="flakeThreshold" class="block text-sm font-medium text-fg mb-1">Threshold (0–1)</label>
               <input id="flakeThreshold" name="flakeThreshold" type="text" value={num(editingRule?.flakeThreshold)} class="w-full border border-subtle rounded-lg px-3 py-2 text-sm" />
-              {#if editErrors.flakeThreshold}<p class="text-xs text-red-600 mt-1">{editErrors.flakeThreshold}</p>{/if}
+              {#if editErrors.flakeThreshold}<p class="text-xs text-danger-text mt-1">{editErrors.flakeThreshold}</p>{/if}
             </div>
             <div>
-              <label for="minRuns" class="block text-sm font-medium text-gray-700 mb-1">Min runs (1–100)</label>
+              <label for="minRuns" class="block text-sm font-medium text-fg mb-1">Min runs (1–100)</label>
               <input id="minRuns" name="minRuns" type="text" value={num(editingRule?.minRuns)} class="w-full border border-subtle rounded-lg px-3 py-2 text-sm" />
-              {#if editErrors.minRuns}<p class="text-xs text-red-600 mt-1">{editErrors.minRuns}</p>{/if}
+              {#if editErrors.minRuns}<p class="text-xs text-danger-text mt-1">{editErrors.minRuns}</p>{/if}
             </div>
             <div>
-              <label for="windowDays" class="block text-sm font-medium text-gray-700 mb-1">Window days (1–90)</label>
+              <label for="windowDays" class="block text-sm font-medium text-fg mb-1">Window days (1–90)</label>
               <input id="windowDays" name="windowDays" type="text" value={num(editingRule?.windowDays)} class="w-full border border-subtle rounded-lg px-3 py-2 text-sm" />
-              {#if editErrors.windowDays}<p class="text-xs text-red-600 mt-1">{editErrors.windowDays}</p>{/if}
+              {#if editErrors.windowDays}<p class="text-xs text-danger-text mt-1">{editErrors.windowDays}</p>{/if}
             </div>
           </div>
         {:else}
           <div class="grid grid-cols-2 gap-3">
             <div>
-              <label for="consecutiveFailures" class="block text-sm font-medium text-gray-700 mb-1">Consecutive fails (1–100)</label>
+              <label for="consecutiveFailures" class="block text-sm font-medium text-fg mb-1">Consecutive fails (1–100)</label>
               <input id="consecutiveFailures" name="consecutiveFailures" type="text" value={num(editingRule?.consecutiveFailures)} class="w-full border border-subtle rounded-lg px-3 py-2 text-sm" />
-              {#if editErrors.consecutiveFailures}<p class="text-xs text-red-600 mt-1">{editErrors.consecutiveFailures}</p>{/if}
+              {#if editErrors.consecutiveFailures}<p class="text-xs text-danger-text mt-1">{editErrors.consecutiveFailures}</p>{/if}
             </div>
             <div>
-              <label for="windowDays" class="block text-sm font-medium text-gray-700 mb-1">Window days (1–90)</label>
+              <label for="windowDays" class="block text-sm font-medium text-fg mb-1">Window days (1–90)</label>
               <input id="windowDays" name="windowDays" type="text" value={num(editingRule?.windowDays)} class="w-full border border-subtle rounded-lg px-3 py-2 text-sm" />
-              {#if editErrors.windowDays}<p class="text-xs text-red-600 mt-1">{editErrors.windowDays}</p>{/if}
+              {#if editErrors.windowDays}<p class="text-xs text-danger-text mt-1">{editErrors.windowDays}</p>{/if}
             </div>
           </div>
         {/if}
 
         <div class="max-w-xs">
-          <label for="ttlDays" class="block text-sm font-medium text-gray-700 mb-1">Quarantine TTL days (1–365, optional)</label>
+          <label for="ttlDays" class="block text-sm font-medium text-fg mb-1">Quarantine TTL days (1–365, optional)</label>
           <input id="ttlDays" name="ttlDays" type="text" value={num(editingRule?.ttlDays)} class="w-full border border-subtle rounded-lg px-3 py-2 text-sm" />
-          {#if editErrors.ttlDays}<p class="text-xs text-red-600 mt-1">{editErrors.ttlDays}</p>{/if}
+          {#if editErrors.ttlDays}<p class="text-xs text-danger-text mt-1">{editErrors.ttlDays}</p>{/if}
         </div>
       {/if}
 
-      <label class="flex items-center gap-2 text-sm text-gray-700">
+      <label class="flex items-center gap-2 text-sm text-fg">
         <input type="checkbox" name="enabled" checked={editingRule?.enabled ?? true} />
         Enabled
       </label>
 
-      {#if editErrors.action}<p class="text-sm text-red-600">{editErrors.action}</p>{/if}
-      {#if editErrors.conditionType}<p class="text-sm text-red-600">{editErrors.conditionType}</p>{/if}
+      {#if editErrors.action}<p class="text-sm text-danger-text">{editErrors.action}</p>{/if}
+      {#if editErrors.conditionType}<p class="text-sm text-danger-text">{editErrors.conditionType}</p>{/if}
       {#if (form?.action === 'create' || form?.action === 'update') && form.message}
-        <p class="text-sm text-red-600">{form.message}</p>
+        <p class="text-sm text-danger-text">{form.message}</p>
       {/if}
 
       <div class="flex gap-2">

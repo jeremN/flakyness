@@ -14,7 +14,7 @@
 
 <div class="mb-8 flex items-center justify-between">
   <div>
-    <h1 class="text-2xl font-bold text-gray-900 mb-1">Admin</h1>
+    <h1 class="text-2xl font-bold text-fg mb-1">Admin</h1>
     <p class="text-muted">Manage projects, tokens, and data retention.</p>
   </div>
   {#if data.adminEnabled}
@@ -24,7 +24,7 @@
 
 {#if !data.adminEnabled}
   <div class="card p-8 text-center">
-    <h3 class="text-lg font-semibold text-gray-900 mb-2">Admin actions are unavailable</h3>
+    <h3 class="text-lg font-semibold text-fg mb-2">Admin actions are unavailable</h3>
     <p class="text-muted">
       Your account does not have permission to manage projects. Ask a global
       administrator for access.
@@ -32,14 +32,14 @@
   </div>
 {:else if data.adminProjects.length === 0}
   <div class="card p-12 text-center">
-    <h3 class="text-lg font-semibold text-gray-900 mb-2">No projects yet</h3>
+    <h3 class="text-lg font-semibold text-fg mb-2">No projects yet</h3>
     <p class="text-muted">Create your first project to start ingesting reports.</p>
   </div>
 {:else}
-  <div class="card overflow-hidden">
+  <div class="card overflow-x-auto">
     <table class="w-full">
       <thead>
-        <tr class="text-left text-xs text-muted uppercase tracking-wider border-b border-subtle-light bg-gray-50">
+        <tr class="text-left text-xs text-muted uppercase tracking-wider border-b border-subtle-light bg-subtle">
           <th class="py-4 px-4 font-medium">Project</th>
           <th class="py-4 px-4 font-medium">Runs</th>
           <th class="py-4 px-4 font-medium">Active flaky</th>
@@ -47,10 +47,10 @@
           <th class="py-4 px-4 font-medium"></th>
         </tr>
       </thead>
-      <tbody class="divide-y divide-gray-100">
+      <tbody class="divide-y divide-hair">
         {#each data.adminProjects as project}
-          <tr class="hover:bg-gray-50 transition-colors">
-            <td class="py-4 px-4 font-medium text-gray-900">{project.name}</td>
+          <tr class="hover:bg-subtle transition-colors">
+            <td class="py-4 px-4 font-medium text-fg">{project.name}</td>
             <td class="py-4 px-4 text-muted">{project.stats.totalRuns}</td>
             <td class="py-4 px-4 text-muted">{project.stats.activeFlakyTests}</td>
             <td class="py-4 px-4 text-muted text-sm">
@@ -59,7 +59,7 @@
             <td class="py-4 px-4">
               <a
                 href="/admin/{project.id}"
-                class="text-purple-600 hover:text-purple-700 font-medium hover:underline"
+                class="text-link font-medium hover:underline"
               >
                 Manage
               </a>

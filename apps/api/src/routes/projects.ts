@@ -4,6 +4,7 @@ import { eq, desc, and, gte, inArray, sql } from 'drizzle-orm';
 import { db, projects, flakyTests, testRuns, testResults, auditRuns, auditResults } from '../db';
 import { getProjectStats, analyzeWithVerdicts, resolveProjectConfig } from '../services/flakiness';
 import { DEFAULT_BRANCH } from '../services/verdict';
+import { getProjectHealth } from '../services/health';
 import { apiRateLimit } from '../middleware/rate-limit';
 import { passwordChangeGate } from '../middleware/password-change';
 import { readAuth } from '../middleware/auth';
@@ -466,6 +467,32 @@ projectsRouter.get(
       flakyTests: analysis.filter((t) => t.isFlaky),
       allTests: analysis,
     });
+  }
+);
+
+/**
+ * GET /api/v1/projects/:id/health
+ *
+ * Everything the dashboard's home page needs in one call: tests per verdict,
+ * the tests that need attention, and problems per day. The window and the
+ * thresholds come from the project's config.
+ */
+projectsRouter.get(
+  '/:id/health',
+  readAuth((c) => c.req.param('id')),
+  resolveAccess((c) => c.req.param('id')),
+  async (c) => {
+    const parsed = uuidSchema.safeParse(c.req.param('id'));
+    if (!parsed.success) {
+      return c.json({ error: 'Invalid project ID format' }, 400);
+    }
+
+    const health = await getProjectHealth(parsed.data);
+    if (!health) {
+      return c.json({ error: 'Project not found' }, 404);
+    }
+
+    return c.json(health);
   }
 );
 

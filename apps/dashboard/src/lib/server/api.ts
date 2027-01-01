@@ -4,7 +4,7 @@ import { error, isHttpError } from '@sveltejs/kit';
 import { SESSION_COOKIE } from '../session';
 import type {
   Project,
-  ProjectStats,
+  ProjectHealth,
   FlakyTest,
   TestRun,
   RunDetail,
@@ -107,8 +107,8 @@ export function createApi(sessionToken: string | null, clientIp: string | null) 
       return data.projects;
     },
 
-    async getProjectStats(projectId: string): Promise<ProjectStats> {
-      return fetchJson<ProjectStats>(`/api/v1/projects/${projectId}/stats`);
+    async getProjectHealth(projectId: string): Promise<ProjectHealth> {
+      return fetchJson<ProjectHealth>(`/api/v1/projects/${projectId}/health`);
     },
 
     async getFlakyTests(
@@ -137,15 +137,6 @@ export function createApi(sessionToken: string | null, clientIp: string | null) 
     async getTestHistory(testName: string, projectId: string): Promise<TestHistory> {
       const encodedName = encodeURIComponent(testName);
       return fetchJson<TestHistory>(`/api/v1/tests/${encodedName}/history?project=${projectId}`);
-    },
-
-    async getFlakeTrend(
-      projectId: string,
-      days: number = 7
-    ): Promise<{ days: string[]; rates: (number | null)[] }> {
-      return fetchJson<{ days: string[]; rates: (number | null)[] }>(
-        `/api/v1/projects/${projectId}/trend?days=${days}`
-      );
     },
 
     async getTestTrend(testName: string, projectId: string, days: number = 30): Promise<TestTrend> {

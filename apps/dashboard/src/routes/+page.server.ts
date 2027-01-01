@@ -1,40 +1,47 @@
+import type { Actions } from './$types';
 import { createApi } from '#lib/server/api.js';
-import type { Project } from '../app.d';
+import { setStatus } from '#lib/server/mute.js';
+import { canMuteTests } from '#lib/permissions.js';
+import type { Project, SessionUser, TeamSummary } from '../app.d';
 
 // Typed locally (rather than via `./$types`' `PageServerLoad`) so that importing
 // `load` from a test keeps its precise, inferred return type instead of widening
 // to `PageServerLoad`'s generic default (which includes `void`).
 interface PageServerLoadEvent {
   parent: () => Promise<{ selectedProject: Project | null }>;
-  locals: { sessionToken: string | null; clientIp: string | null };
+  locals: {
+    sessionToken: string | null;
+    clientIp: string | null;
+    user: SessionUser | null;
+    teams: TeamSummary[];
+  };
 }
 
 export async function load({ parent, locals }: PageServerLoadEvent) {
   const { selectedProject } = await parent();
+  // Ages ("12 min") are computed from this, so the server and the browser
+  // render the same text.
+  const now = Date.now();
 
   if (!selectedProject) {
-    return { stats: null, flakyTests: [], recentRuns: [], trendData: null };
+    return { health: null, recentRuns: null, canManage: false, now };
   }
 
   const api = createApi(locals.sessionToken, locals.clientIp);
-  const projectId = selectedProject.id;
-
-  const results = await Promise.allSettled([
-    api.getProjectStats(projectId),
-    api.getFlakyTests(projectId, 'active', 5),
-    api.getProjectRuns(projectId, 5),
-    api.getFlakeTrend(projectId, 7),
+  const [health, recentRuns] = await Promise.allSettled([
+    api.getProjectHealth(selectedProject.id),
+    api.getProjectRuns(selectedProject.id, 4),
   ]);
-  const stats = results[0].status === 'fulfilled' ? results[0].value : null;
-  const flakyTests = results[1].status === 'fulfilled' ? results[1].value : [];
-  const recentRuns = results[2].status === 'fulfilled' ? results[2].value : [];
-  const trendData = results[3].status === 'fulfilled' ? results[3].value : null;
 
+  // `null` means "could not be loaded", which the page says; it never shows an
+  // empty list instead.
   return {
-    stats,
-    flakyTests,
-    recentRuns,
-    trendData,
-    partialFailure: results.some(r => r.status === 'rejected'),
+    health: health.status === 'fulfilled' ? health.value : null,
+    recentRuns: recentRuns.status === 'fulfilled' ? recentRuns.value : null,
+    // Muting a test and managing the project's token follow the same rule.
+    canManage: canMuteTests(locals.user, locals.teams, selectedProject),
+    now,
   };
 }
+
+export const actions = { setStatus } satisfies Actions;

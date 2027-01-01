@@ -8,17 +8,6 @@ export interface Project {
   teamId: string | null;
 }
 
-export interface ProjectStats {
-  project: {
-    id: string;
-    name: string;
-  };
-  activeFlakyTests: number;
-  resolvedThisWeek: number;
-  totalRuns: number;
-  totalTests: number;
-}
-
 export interface FlakyTest {
   id: string;
   testName: string;
@@ -74,6 +63,37 @@ export interface AnalysisResponse {
   defaultBranch: string;
   flakyTests: TestAnalysis[];
   allTests: TestAnalysis[];
+}
+
+export type AttentionVerdict = 'broken' | 'failing' | 'flaky';
+
+export interface AttentionTest {
+  testName: string;
+  verdict: AttentionVerdict;
+  unstableCommits: number;
+  totalCommits: number;
+  consecutiveFailures: number;
+  failingSince: string | null;
+  // Oldest first.
+  recent: string[];
+  lastError: string | null;
+  // `null` when there is no flaky-test record to mute.
+  flakyTestId: string | null;
+}
+
+// GET /api/v1/projects/:id/health
+export interface ProjectHealth {
+  windowDays: number;
+  minRuns: number;
+  defaultBranch: string;
+  lastRunAt: string | null;
+  totalTests: number;
+  counts: Record<Verdict, number>;
+  attentionCounts: Record<AttentionVerdict, number>;
+  attention: AttentionTest[];
+  muted: { total: number; firstName: string | null };
+  // `null`, not 0, on a day without runs.
+  daily: { date: string; runs: number; failed: number | null; retried: number | null }[];
 }
 
 export type TrendDirection = 'improving' | 'worsening' | 'stable' | 'insufficient-data';

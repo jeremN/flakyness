@@ -3,6 +3,7 @@
   import Chart from '#lib/components/Chart.svelte';
   import ErrorState from '#lib/components/ErrorState.svelte';
   import { invalidateAll } from '$app/navigation';
+  import { MediaQuery } from 'svelte/reactivity';
   import type { EChartsOption } from 'echarts';
   import {
     statusBadgeClass as getStatusBadgeClass,
@@ -16,6 +17,15 @@
   }
 
   let { data }: Props = $props();
+
+  // ECharts draws on a canvas, so CSS variables cannot reach it: pick the
+  // colours here, and again when the system theme changes.
+  const dark = new MediaQuery('prefers-color-scheme: dark');
+  const chartColors = $derived(
+    dark.current
+      ? { surface: '#242424', text: '#ededed', label: '#aeaeb3', line: '#3a3a3a', grid: '#262626', series: '#f0b232' }
+      : { surface: '#ffffff', text: '#18181b', label: '#535358', line: '#d4d4d8', grid: '#f4f4f5', series: '#d98a0b' }
+  );
 
   const statCards = $derived([
     { label: 'Total Runs', value: data.testHistory.stats.totalRuns, color: 'purple' },
@@ -33,9 +43,9 @@
   const trendChartOptions: EChartsOption = $derived(data.testTrend ? {
     tooltip: {
       trigger: 'axis',
-      backgroundColor: '#fff',
-      borderColor: '#e5e7eb',
-      textStyle: { color: '#1f2937' },
+      backgroundColor: chartColors.surface,
+      borderColor: chartColors.line,
+      textStyle: { color: chartColors.text },
       formatter: (params: unknown) => {
         const p = params as Array<{ name: string; value: number | null }>;
         const value = p[0]?.value ?? null;
@@ -53,17 +63,17 @@
       type: 'category',
       data: data.testTrend.trend.map((bucket) => bucket.date),
       boundaryGap: false,
-      axisLine: { lineStyle: { color: '#e5e7eb' } },
-      axisLabel: { color: '#6b7280' },
+      axisLine: { lineStyle: { color: chartColors.line } },
+      axisLabel: { color: chartColors.label },
     },
     yAxis: {
       type: 'value',
       axisLabel: {
         formatter: '{value}%',
-        color: '#6b7280',
+        color: chartColors.label,
       },
       axisLine: { show: false },
-      splitLine: { lineStyle: { color: '#f3f4f6' } },
+      splitLine: { lineStyle: { color: chartColors.grid } },
       min: 0,
     },
     series: [
@@ -74,12 +84,12 @@
         symbol: 'circle',
         symbolSize: 6,
         lineStyle: {
-          color: '#f97316',
+          color: chartColors.series,
           width: 3,
         },
         itemStyle: {
-          color: '#f97316',
-          borderColor: '#fff',
+          color: chartColors.series,
+          borderColor: chartColors.surface,
           borderWidth: 2,
         },
         data: data.testTrend.trend.map((bucket) =>
@@ -95,7 +105,7 @@
 </svelte:head>
 
 <!-- Back button -->
-<a href="/flaky?project={data.projectId}" class="inline-flex items-center gap-2 text-muted hover:text-gray-900 mb-6 transition-colors text-sm font-medium">
+<a href="/flaky?project={data.projectId}" class="inline-flex items-center gap-2 text-muted hover:text-fg mb-6 transition-colors text-sm font-medium">
   <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
   </svg>
@@ -104,7 +114,7 @@
 
 <!-- Header -->
 <div class="mb-8">
-  <h1 class="text-2xl font-bold text-gray-900 mb-1">{data.testHistory.testName}</h1>
+  <h1 class="text-2xl font-bold text-fg mb-1">{data.testHistory.testName}</h1>
   {#if data.testHistory.flakyInfo}
     <p class="text-muted font-mono text-sm">{data.testHistory.flakyInfo.testFile}</p>
   {/if}
@@ -114,7 +124,7 @@
 <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 mb-8">
   {#each statCards as stat}
     <div class="card p-4">
-      <div class="text-2xl font-bold text-gray-900 mb-1 {stat.color === 'green' ? 'text-green-600' : stat.color === 'red' ? 'text-red-600' : stat.color === 'orange' ? 'text-orange-600' : stat.color === 'gray' ? 'text-gray-400' : ''}">
+      <div class="text-2xl font-bold mb-1 {stat.color === 'green' ? 'text-success-text' : stat.color === 'red' ? 'text-danger-text' : stat.color === 'orange' ? 'text-warning-text' : stat.color === 'gray' ? 'text-fg-subtle' : 'text-fg'}">
         {stat.value}
       </div>
       <div class="text-sm text-muted">{stat.label}</div>
@@ -144,15 +154,15 @@
 
 <!-- Flaky Info -->
 {#if data.testHistory.flakyInfo}
-  <div class="card p-6 mb-8 border-l-4 border-l-orange-500">
+  <div class="card p-6 mb-8 border-l-4 border-l-warning">
     <div class="flex items-center gap-3">
       <div class="icon-circle icon-circle-orange">
         ⚡
       </div>
       <div>
-        <h2 class="font-semibold text-gray-900">This test is marked as flaky</h2>
+        <h2 class="font-semibold text-fg">This test is marked as flaky</h2>
         <p class="text-muted text-sm">
-          Flake rate: <span class="font-semibold text-orange-600">{(parseFloat(data.testHistory.flakyInfo.flakeRate) * 100).toFixed(1)}%</span> • 
+          Flake rate: <span class="font-semibold text-warning-text">{(parseFloat(data.testHistory.flakyInfo.flakeRate) * 100).toFixed(1)}%</span> • 
           First detected: {formatDateTime(data.testHistory.flakyInfo.firstDetected)}
         </p>
       </div>
@@ -161,8 +171,8 @@
 {/if}
 
 <!-- Run History -->
-<div class="card overflow-hidden">
-  <div class="p-4 border-b border-subtle-light bg-gray-50">
+<div class="card overflow-x-auto">
+  <div class="p-4 border-b border-subtle-light bg-subtle">
     <h2 class="text-sm font-semibold text-muted uppercase tracking-wider">Run History</h2>
   </div>
   
@@ -177,9 +187,9 @@
         <th class="py-3 px-4 font-medium">Date</th>
       </tr>
     </thead>
-    <tbody class="divide-y divide-gray-100">
+    <tbody class="divide-y divide-hair">
       {#each data.testHistory.history as run}
-        <tr class="hover:bg-gray-50 transition-colors">
+        <tr class="hover:bg-subtle transition-colors">
           <td class="py-4 px-4">
             <span class="badge {getStatusBadgeClass(run.status)} uppercase">
               {run.status}
@@ -197,14 +207,14 @@
           <td class="py-4 px-4 text-muted text-sm">{formatDateTime(run.createdAt)}</td>
         </tr>
         {#if run.errorMessage}
-          <tr class="bg-red-50">
+          <tr class="bg-danger-soft">
             <td colspan="6" class="py-3 px-4">
-              <pre class="text-red-600 text-xs font-mono whitespace-pre-wrap">{run.errorMessage}</pre>
+              <pre class="text-danger-text text-xs font-mono whitespace-pre-wrap">{run.errorMessage}</pre>
             </td>
           </tr>
         {/if}
         {#if run.annotations && run.annotations.length > 0}
-          <tr class="bg-gray-50">
+          <tr class="bg-subtle">
             <td colspan="6" class="py-2 px-4">
               <div class="flex flex-col gap-1 text-xs text-muted">
                 {#each run.annotations as annotation}

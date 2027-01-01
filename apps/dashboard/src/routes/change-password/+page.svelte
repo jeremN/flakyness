@@ -24,7 +24,7 @@
 <div class="flex items-center justify-center min-h-[70vh]">
   <div class="card p-8 w-full max-w-sm flex flex-col gap-4">
     <div class="text-center">
-      <h1 class="text-2xl font-bold text-gray-900">
+      <h1 class="text-2xl font-bold text-fg">
         {#if data.forced}
           You must change your password before continuing
         {:else}
@@ -34,14 +34,14 @@
     </div>
 
     {#if form?.error}
-      <div role="alert" class="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+      <div role="alert" class="rounded-lg border border-edge bg-danger-soft px-4 py-3 text-sm text-danger-text">
         {form.error}
       </div>
     {/if}
 
     <form method="POST" use:enhance class="flex flex-col gap-4">
       <div>
-        <label for="currentPassword" class="block text-sm font-medium text-gray-700 mb-1">
+        <label for="currentPassword" class="block text-sm font-medium text-fg mb-1">
           Current password
         </label>
         <!-- No `value` binding on any field here: a failed submit must not
@@ -56,7 +56,7 @@
         />
       </div>
       <div>
-        <label for="newPassword" class="block text-sm font-medium text-gray-700 mb-1">New password</label>
+        <label for="newPassword" class="block text-sm font-medium text-fg mb-1">New password</label>
         <!-- minlength is bound to $lib/password-form.ts's MIN_PASSWORD_LENGTH
              (not a hardcoded literal) so this can't silently drift from the
              server-side check — the drift this $lib extraction exists to
@@ -72,7 +72,7 @@
         />
       </div>
       <div>
-        <label for="confirmPassword" class="block text-sm font-medium text-gray-700 mb-1">
+        <label for="confirmPassword" class="block text-sm font-medium text-fg mb-1">
           Confirm new password
         </label>
         <input

@@ -357,15 +357,15 @@ Until the first report arrives, this page shows the steps to send it.
 
 The dashboard follows the light or dark theme of your system.
 
-### Flaky Tests Page
-- Filter by status: Active, Resolved, All
-- See flake rate and run count for each test
-- Click a test to see its full history
+### Tests Page
+- Every test with its state, the reason, its latest results and its share of problem runs
+- Filter by state (broken, failing, unstable, healthy, muted), by name or file, and by period
+- Mute or unmute a test
 
 ### Test Detail Page
-- Run-by-run history
-- Error messages from failures
-- Duration trends
+- The state of the test and its latest results
+- The latest failure, with its stack trace
+- Run-by-run history, and the problems of each day
 
 ---
 

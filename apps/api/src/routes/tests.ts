@@ -7,6 +7,7 @@ import { passwordChangeGate } from '../middleware/password-change';
 import { readAuth } from '../middleware/auth';
 import { resolveAccess, getAccess, loadScopedProject, assertProjectReadable, uuidSchema } from '../middleware/access';
 import { canReadProject, canWriteProject } from '../services/auth/access';
+import { getTestHealth } from '../services/test-health';
 
 const testsRouter = new Hono();
 
@@ -216,6 +217,36 @@ testsRouter.get(
       stats,
       history,
     });
+  }
+);
+
+/**
+ * GET /api/v1/tests/:testName/health
+ *
+ * The verdict of one test over the project's window, with the numbers and the
+ * latest failure that explain it. A test the project never saw gets empty
+ * numbers, not a 404, like `/history`.
+ */
+testsRouter.get(
+  '/:testName/health',
+  readAuth((c) => c.req.query('project') ?? null),
+  resolveAccess((c) => c.req.query('project') ?? null),
+  async (c) => {
+    const projectId = c.req.query('project');
+    if (!projectId) {
+      return c.json({ error: 'project query parameter is required' }, 400);
+    }
+    const parsedProjectId = uuidSchema.safeParse(projectId);
+    if (!parsedProjectId.success) {
+      return c.json({ error: 'Invalid project ID format' }, 400);
+    }
+
+    const health = await getTestHealth(parsedProjectId.data, c.req.param('testName'));
+    if (!health) {
+      return c.json({ error: 'Project not found' }, 404);
+    }
+
+    return c.json(health);
   }
 );
 

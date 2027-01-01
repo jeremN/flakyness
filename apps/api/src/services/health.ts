@@ -1,6 +1,7 @@
 // What the dashboard's home page shows: how many tests are in each state,
 // which ones need attention and why. `summarizeHealth` and `dailyProblems` are
-// pure; `getProjectHealth` loads the rows.
+// pure; `getProjectHealth` loads the rows. The Tests page and the page of one
+// test are built from the same parts in `test-health.ts`.
 //
 // Like the verdict it is built on, this is read-only: it does not feed
 // `flaky_tests`, quarantine or notifications.
@@ -28,6 +29,7 @@ const ERROR_MAX_LENGTH = 300;
 // The verdicts that ask somebody to act, most urgent first.
 const ATTENTION_VERDICTS = ['broken', 'failing', 'flaky'] as const;
 type AttentionVerdict = (typeof ATTENTION_VERDICTS)[number];
+const URGENCY: readonly Verdict[] = [...ATTENTION_VERDICTS, 'insufficient-data', 'healthy'];
 
 export interface AttentionTest extends TestVerdict {
   testName: string;
@@ -52,11 +54,50 @@ function isAttention(verdict: Verdict): verdict is AttentionVerdict {
 
 // Oldest first, failures before passes at the same instant: the order
 // `computeVerdicts` reads a streak in.
-function byAge(a: VerdictRow, b: VerdictRow): number {
+export function byAge(a: VerdictRow, b: VerdictRow): number {
   return (
     a.createdAt.getTime() - b.createdAt.getTime() ||
     Number(b.status === 'failed') - Number(a.status === 'failed')
   );
+}
+
+const unstableShare = (t: TestVerdict) => (t.totalCommits > 0 ? t.unstableCommits / t.totalCommits : 0);
+
+/** Sort order of two judged tests: most urgent first, then by name. */
+export function byUrgency(
+  a: { testName: string; judged: TestVerdict },
+  b: { testName: string; judged: TestVerdict }
+): number {
+  const { verdict } = a.judged;
+  return (
+    URGENCY.indexOf(verdict) - URGENCY.indexOf(b.judged.verdict) ||
+    (verdict === 'broken' || verdict === 'failing'
+      ? b.judged.consecutiveFailures - a.judged.consecutiveFailures
+      : 0) ||
+    unstableShare(b.judged) - unstableShare(a.judged) ||
+    a.testName.localeCompare(b.testName)
+  );
+}
+
+/**
+ * The results that explain a verdict. `rows` are those of one test.
+ * `limit` is the most results returned in `recent`.
+ */
+export function explainVerdict(rows: VerdictRow[], judged: TestVerdict, defaultBranch: string, limit: number) {
+  const all = rows.filter((row) => row.status !== 'skipped').sort(byAge);
+  const mainline = all.filter((row) => row.branch === defaultBranch);
+  // "Broken" and "failing" are judged on the default branch, so a pass on
+  // another branch in this strip would contradict the verdict beside it.
+  const shown = judged.verdict === 'flaky' || mainline.length === 0 ? all : mainline;
+  return {
+    /** First failure of the current streak on the default branch, if there is one. */
+    failingSince:
+      judged.consecutiveFailures > 0
+        ? mainline[mainline.length - judged.consecutiveFailures].createdAt
+        : null,
+    /** Latest results, oldest first. */
+    recent: shown.slice(-limit).map((row) => row.status),
+  };
 }
 
 /** Judge every test in `rows` and list the ones that need attention, worst first. */
@@ -79,37 +120,18 @@ export function summarizeHealth(
     selected.push({ testName, judged, verdict: judged.verdict });
   }
 
-  selected.sort(
-    (a, b) =>
-      ATTENTION_VERDICTS.indexOf(a.verdict) - ATTENTION_VERDICTS.indexOf(b.verdict) ||
-      (a.verdict === 'flaky' ? 0 : b.judged.consecutiveFailures - a.judged.consecutiveFailures) ||
-      b.judged.unstableCommits / b.judged.totalCommits -
-        a.judged.unstableCommits / a.judged.totalCommits ||
-      a.testName.localeCompare(b.testName)
-  );
+  selected.sort(byUrgency);
   const kept = selected.slice(0, ATTENTION_CAP);
 
   const rowsByTest = new Map<string, VerdictRow[]>(kept.map(({ testName }) => [testName, []]));
-  for (const row of rows) {
-    if (row.status !== 'skipped') rowsByTest.get(row.testName)?.push(row);
-  }
+  for (const row of rows) rowsByTest.get(row.testName)?.push(row);
 
-  const attention = kept.map(({ testName, judged, verdict }): AttentionTest => {
-    const all = rowsByTest.get(testName)!.sort(byAge);
-    const mainline = all.filter((row) => row.branch === config.defaultBranch);
-    return {
-      testName,
-      ...judged,
-      verdict,
-      failingSince:
-        judged.consecutiveFailures > 0
-          ? mainline[mainline.length - judged.consecutiveFailures].createdAt
-          : null,
-      // "Broken" and "failing" are judged on the default branch, so a pass on
-      // another branch in this strip would contradict the verdict beside it.
-      recent: (verdict === 'flaky' ? all : mainline).slice(-RECENT_RESULTS).map((row) => row.status),
-    };
-  });
+  const attention = kept.map(({ testName, judged, verdict }): AttentionTest => ({
+    testName,
+    ...judged,
+    verdict,
+    ...explainVerdict(rowsByTest.get(testName)!, judged, config.defaultBranch, RECENT_RESULTS),
+  }));
 
   return { totalTests: verdicts.size, counts, attentionCounts, attention };
 }
@@ -145,6 +167,17 @@ export function dailyProblems(
   return [...buckets.values()];
 }
 
+/** The latest run ever received by a project, inside its window or not. */
+export async function loadLastRunAt(projectId: string): Promise<Date | null> {
+  const [run] = await db
+    .select({ createdAt: testRuns.createdAt })
+    .from(testRuns)
+    .where(eq(testRuns.projectId, projectId))
+    .orderBy(desc(testRuns.createdAt))
+    .limit(1);
+  return run?.createdAt ?? null;
+}
+
 /** First non-empty line of an error, without terminal colours. */
 export function errorSummary(message: string): string | null {
   const plain = stripVTControlCharacters(message);
@@ -162,7 +195,7 @@ export async function getProjectHealth(projectId: string) {
   const now = new Date();
   const dailyCutoff = new Date(now.getTime() - DAILY_DAYS * 86_400_000);
 
-  const [rows, tracked, recentRuns, [lastRun]] = await Promise.all([
+  const [rows, tracked, recentRuns, lastRunAt] = await Promise.all([
     loadWindowResults(projectId, windowDays),
     db
       .select({ id: flakyTests.id, testName: flakyTests.testName, status: flakyTests.status })
@@ -172,12 +205,7 @@ export async function getProjectHealth(projectId: string) {
       .select({ createdAt: testRuns.createdAt, failed: testRuns.failed, flaky: testRuns.flaky })
       .from(testRuns)
       .where(and(eq(testRuns.projectId, projectId), gte(testRuns.createdAt, dailyCutoff))),
-    db
-      .select({ createdAt: testRuns.createdAt })
-      .from(testRuns)
-      .where(eq(testRuns.projectId, projectId))
-      .orderBy(desc(testRuns.createdAt))
-      .limit(1),
+    loadLastRunAt(projectId),
   ]);
 
   const trackedByName = new Map(tracked.map((t) => [t.testName, t]));
@@ -211,7 +239,7 @@ export async function getProjectHealth(projectId: string) {
     windowDays,
     minRuns,
     defaultBranch,
-    lastRunAt: lastRun?.createdAt ?? null,
+    lastRunAt,
     totalTests: summary.totalTests,
     counts: summary.counts,
     attentionCounts: summary.attentionCounts,

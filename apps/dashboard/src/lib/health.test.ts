@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
-  attentionReason, dayLabel, healthHeadline, lastRunLabel, recentLabel, runOutcome, shortAge,
+  dayLabel, healthHeadline, lastRunLabel, recentLabel, runOutcome, shortAge,
 } from './health';
-import type { AttentionTest, ProjectHealth } from '../app.d';
+import type { ProjectHealth } from '../app.d';
 
 const NOW = Date.parse('2026-07-10T12:00:00Z');
 const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
@@ -35,30 +35,6 @@ describe('healthHeadline', () => {
     expect(headline({ 'insufficient-data': 2 })).toBe('Too early to tell');
     expect(headline({})).toBe('No test ran in the last 14 days');
     expect(headline({ broken: 1, healthy: 3 }, {})).toBe('Only muted tests have problems');
-  });
-});
-
-describe('attentionReason', () => {
-  const test = (over: Partial<AttentionTest>): AttentionTest => ({
-    testName: 't', verdict: 'broken', unstableCommits: 0, totalCommits: 10, consecutiveFailures: 0,
-    failingSince: null, recent: [], lastError: null, flakyTestId: null, ...over,
-  });
-
-  it('dates a streak, but not a single failure', () => {
-    const failingSince = '2026-07-08T23:30:00Z';
-    expect(attentionReason(test({ consecutiveFailures: 6, failingSince }), 'main')).toBe(
-      'Failed the last 6 runs on main, since Jul 8'
-    );
-    expect(attentionReason(test({ verdict: 'failing', consecutiveFailures: 1, failingSince }), 'dev')).toBe(
-      'Failed the latest run on dev'
-    );
-  });
-
-  it('explains instability', () => {
-    expect(attentionReason(test({ verdict: 'flaky', unstableCommits: 1, totalCommits: 1 }), 'main')).toBe(
-      'Mixed results on 1 of 1 commit'
-    );
-    expect(attentionReason(test({ verdict: 'flaky' }), 'main')).toBe('Keeps breaking and recovering on main');
   });
 });
 

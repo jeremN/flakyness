@@ -1,16 +1,20 @@
 <script lang="ts">
   import type { PageData } from './$types';
-  import Chart from '#lib/components/Chart.svelte';
-  import ErrorState from '#lib/components/ErrorState.svelte';
+  import { page } from '$app/state';
   import { invalidateAll } from '$app/navigation';
-  import { MediaQuery } from 'svelte/reactivity';
-  import type { EChartsOption } from 'echarts';
-  import {
-    statusBadgeClass as getStatusBadgeClass,
-    trendDirectionLabel,
-    trendDirectionBadgeClass,
-  } from '#lib/status.js';
-  import { formatDateTime, formatDuration, trendTooltipLabel } from '#lib/format.js';
+  import DailyChart from '#lib/components/DailyChart.svelte';
+  import ErrorState from '#lib/components/ErrorState.svelte';
+  import Icon from '#lib/components/Icon.svelte';
+  import MuteToast from '#lib/components/MuteToast.svelte';
+  import Segments from '#lib/components/Segments.svelte';
+  import MuteButton from '#lib/components/tests/MuteButton.svelte';
+  import { formatDate, formatDuration } from '#lib/format.js';
+  import { recentLabel, shortAge } from '#lib/health.js';
+  import { formActionHref } from '#lib/href.js';
+  import { Muting } from '#lib/muting.svelte.js';
+  import { limitLabel, muteNote, resultDetail, resultLook } from '#lib/test-detail.js';
+  import { problemRate } from '#lib/test-list.js';
+  import { MUTED_LOOK, verdictLook, verdictReason } from '#lib/verdict.js';
 
   interface Props {
     data: PageData;
@@ -18,213 +22,264 @@
 
   let { data }: Props = $props();
 
-  // ECharts draws on a canvas, so CSS variables cannot reach it: pick the
-  // colours here, and again when the system theme changes.
-  const dark = new MediaQuery('prefers-color-scheme: dark');
-  const chartColors = $derived(
-    dark.current
-      ? { surface: '#242424', text: '#ededed', label: '#aeaeb3', line: '#3a3a3a', grid: '#262626', series: '#f0b232' }
-      : { surface: '#ffffff', text: '#18181b', label: '#535358', line: '#d4d4d8', grid: '#f4f4f5', series: '#d98a0b' }
+  const SHOWN = 10;
+  const BAR: Record<string, string> = {
+    passed: 'h-2.5 bg-track',
+    flaky: 'h-[22px] bg-warning',
+    failed: 'h-9 bg-danger',
+  };
+
+  const muting = new Muting();
+  let filter = $state<'all' | 'problems'>('all');
+  let expanded = $state(false);
+  let showStack = $state(false);
+  let copied = $state(false);
+
+  const name = $derived(data.testHistory.testName);
+  const health = $derived(data.health);
+  const history = $derived(data.testHistory.history);
+  const problems = $derived(history.filter((run) => run.status === 'failed' || run.status === 'flaky'));
+  const matching = $derived(filter === 'all' ? history : problems);
+  const visible = $derived(expanded ? matching : matching.slice(0, SHOWN));
+  const latest = $derived(history[0]);
+  const action = $derived(formActionHref(page.url, 'setStatus'));
+  const canMuteThis = $derived(
+    data.canMute && health?.flakyTestId && (health.muted || health.verdict !== 'healthy')
+  );
+  const counts = $derived(
+    health
+      ? [
+          { label: 'Failed', value: String(health.failed), dot: 'bg-danger' },
+          { label: 'Passed on retry', value: String(health.flaky), dot: 'bg-warning' },
+          { label: 'Passed', value: String(health.passed), dot: 'bg-track' },
+          { label: 'Average duration', value: formatDuration(health.avgDurationMs), dot: null },
+        ]
+      : []
+  );
+  const failureText = $derived(
+    health?.latestFailure ? (showStack && health.latestFailure.stack) || health.latestFailure.message : null
   );
 
-  const statCards = $derived([
-    { label: 'Total Runs', value: data.testHistory.stats.totalRuns, color: 'purple' },
-    { label: 'Passed', value: data.testHistory.stats.passed, color: 'green' },
-    { label: 'Failed', value: data.testHistory.stats.failed, color: 'red' },
-    { label: 'Flaky', value: data.testHistory.stats.flaky, color: 'orange' },
-    { label: 'Skipped', value: data.testHistory.stats.skipped, color: 'gray' },
-    { label: 'Avg Duration', value: formatDuration(data.testHistory.stats.avgDuration), color: 'blue' },
-  ]);
+  async function copyError() {
+    try {
+      await navigator.clipboard.writeText(health?.latestFailure?.stack ?? health?.latestFailure?.message ?? '');
+      copied = true;
+    } catch {
+      // No clipboard access: the error stays on screen, to be selected by hand.
+      copied = false;
+    }
+  }
 
-  // A day with no runs (`flakeRate: null`) must render as a gap in the
-  // line, not a flat 0% — that flat line is exactly the lie plan 028 exists
-  // to remove. `connectNulls` is left at its default (false/unset) so
-  // ECharts breaks the line across the gap instead of bridging it.
-  const trendChartOptions: EChartsOption = $derived(data.testTrend ? {
-    tooltip: {
-      trigger: 'axis',
-      backgroundColor: chartColors.surface,
-      borderColor: chartColors.line,
-      textStyle: { color: chartColors.text },
-      formatter: (params: unknown) => {
-        const p = params as Array<{ name: string; value: number | null }>;
-        const value = p[0]?.value ?? null;
-        return `${p[0].name}<br/>Flake Rate: <b>${trendTooltipLabel(value)}</b>`;
-      },
-    },
-    grid: {
-      left: '3%',
-      right: '4%',
-      bottom: '3%',
-      top: '10%',
-      containLabel: true,
-    },
-    xAxis: {
-      type: 'category',
-      data: data.testTrend.trend.map((bucket) => bucket.date),
-      boundaryGap: false,
-      axisLine: { lineStyle: { color: chartColors.line } },
-      axisLabel: { color: chartColors.label },
-    },
-    yAxis: {
-      type: 'value',
-      axisLabel: {
-        formatter: '{value}%',
-        color: chartColors.label,
-      },
-      axisLine: { show: false },
-      splitLine: { lineStyle: { color: chartColors.grid } },
-      min: 0,
-    },
-    series: [
-      {
-        name: 'Flake Rate',
-        type: 'line',
-        smooth: true,
-        symbol: 'circle',
-        symbolSize: 6,
-        lineStyle: {
-          color: chartColors.series,
-          width: 3,
-        },
-        itemStyle: {
-          color: chartColors.series,
-          borderColor: chartColors.surface,
-          borderWidth: 2,
-        },
-        data: data.testTrend.trend.map((bucket) =>
-          bucket.flakeRate === null ? null : Math.round(bucket.flakeRate * 1000) / 10
-        ),
-      },
-    ],
-  } : {});
+  $effect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => (copied = false), 2000);
+    return () => clearTimeout(timer);
+  });
 </script>
 
 <svelte:head>
-  <title>{data.testHistory.testName} | Flackyness</title>
+  <title>{name} | Flackyness</title>
 </svelte:head>
 
-<!-- Back button -->
-<a href="/flaky?project={data.projectId}" class="inline-flex items-center gap-2 text-muted hover:text-fg mb-6 transition-colors text-sm font-medium">
-  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
-  </svg>
-  Back to Flaky Tests
+{#snippet fact(label: string, value: string, mono = false)}
+  <div>
+    <dt class="text-xs text-fg-muted">{label}</dt>
+    <dd class="text-[13px] break-words {mono ? 'font-mono text-xs leading-5' : ''}">{value}</dd>
+  </div>
+{/snippet}
+
+<a
+  href="/tests?project={data.projectId}"
+  class="mb-2 inline-flex h-9 items-center gap-1.5 text-[13px] font-medium text-fg-muted hover:text-fg md:hidden"
+>
+  <Icon name="chevron-left" size={15} /> Tests
 </a>
 
-<!-- Header -->
-<div class="mb-8">
-  <h1 class="text-2xl font-bold text-fg mb-1">{data.testHistory.testName}</h1>
-  {#if data.testHistory.flakyInfo}
-    <p class="text-muted font-mono text-sm">{data.testHistory.flakyInfo.testFile}</p>
-  {/if}
-</div>
-
-<!-- Stats -->
-<div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 mb-8">
-  {#each statCards as stat}
-    <div class="card p-4">
-      <div class="text-2xl font-bold mb-1 {stat.color === 'green' ? 'text-success-text' : stat.color === 'red' ? 'text-danger-text' : stat.color === 'orange' ? 'text-warning-text' : stat.color === 'gray' ? 'text-fg-subtle' : 'text-fg'}">
-        {stat.value}
+<div class="grid items-start gap-3 md:gap-4 xl:grid-cols-[minmax(0,1fr)_300px]">
+  <div class="flex min-w-0 flex-col gap-3 md:gap-4">
+    <section class="card flex flex-col gap-5 p-4 md:p-6" aria-labelledby="test-name">
+      <div class="flex items-start justify-between gap-4 max-md:flex-col">
+        <div class="min-w-0">
+          {#if health}
+            {@const look = health.muted ? MUTED_LOOK : verdictLook(health.verdict)}
+            <p class="text-[13px] font-medium {look.text}">
+              {look.label}{#if health.muted}<span class="font-normal text-fg-muted">, {verdictLook(health.verdict).label.toLowerCase()} otherwise</span>{/if}
+            </p>
+          {/if}
+          <h1 id="test-name" class="text-2xl font-medium tracking-tight break-words md:text-[26px] md:leading-8">{name}</h1>
+          {#if health}
+            <p class="mt-1 text-[13px] text-fg-muted">
+              {verdictReason(health, health)}{health.verdict === 'flaky' || health.flakeRate === 0
+                ? ` over the last ${health.windowDays} days`
+                : ''}
+            </p>
+          {/if}
+        </div>
+        {#if canMuteThis && health?.flakyTestId}
+          <div class="shrink-0 max-md:w-full">
+            <MuteButton
+              test={{ id: health.flakyTestId, testName: name }}
+              muted={health.muted !== null}
+              {muting}
+              {action}
+              icon
+              class="max-md:h-11 max-md:w-full max-md:justify-center"
+            />
+          </div>
+        {/if}
       </div>
-      <div class="text-sm text-muted">{stat.label}</div>
-    </div>
-  {/each}
-</div>
 
-<!-- Flake Rate Trend -->
-{#if data.testTrend}
-  <div class="card p-6 mb-8">
-    <div class="flex justify-between items-center mb-4">
-      <h2 class="text-sm font-semibold text-muted uppercase tracking-wider">
-        Flake Rate Trend ({data.testTrend.days} Days)
-      </h2>
-      <span class="badge {trendDirectionBadgeClass(data.testTrend.direction)}">
-        {trendDirectionLabel(data.testTrend.direction)}
-      </span>
-    </div>
-    <Chart options={trendChartOptions} height="240px" />
-  </div>
-{:else if data.trendFailed}
-  <div class="card p-6 mb-8">
-    <h2 class="text-sm font-semibold text-muted uppercase tracking-wider mb-4">Flake Rate Trend</h2>
-    <ErrorState message="Couldn't load the flake-rate trend." onRetry={() => invalidateAll()} />
-  </div>
-{/if}
+      {#if muting.error}
+        <p role="alert" class="rounded-lg bg-danger-soft px-3 py-2 text-[13px] text-danger-text">{muting.error}</p>
+      {/if}
 
-<!-- Flaky Info -->
-{#if data.testHistory.flakyInfo}
-  <div class="card p-6 mb-8 border-l-4 border-l-warning">
-    <div class="flex items-center gap-3">
-      <div class="icon-circle icon-circle-orange">
-        ⚡
-      </div>
-      <div>
-        <h2 class="font-semibold text-fg">This test is marked as flaky</h2>
-        <p class="text-muted text-sm">
-          Flake rate: <span class="font-semibold text-warning-text">{(parseFloat(data.testHistory.flakyInfo.flakeRate) * 100).toFixed(1)}%</span> • 
-          First detected: {formatDateTime(data.testHistory.flakyInfo.firstDetected)}
-        </p>
-      </div>
-    </div>
-  </div>
-{/if}
+      {#if !health}
+        <ErrorState message="Couldn't load the health of this test." onRetry={() => invalidateAll()} />
+      {:else if health.totalRuns > 0}
+        <div role="img" aria-label={recentLabel(health.recent)} title={recentLabel(health.recent)} class="flex h-9 items-end gap-1">
+          {#each health.recent as status, i (i)}
+            <span class="max-w-6 min-w-0 flex-1 rounded-[3px] {BAR[status]}"></span>
+          {/each}
+        </div>
+        <dl class="grid grid-cols-2 gap-x-2 gap-y-3 md:grid-cols-4">
+          {#each counts as { label, value, dot } (label)}
+            <div class="flex flex-col-reverse justify-end">
+              <dt class="flex items-center gap-1.5 text-[13px] text-fg-muted">
+                {#if dot}<span class="size-[7px] shrink-0 rounded-full {dot}"></span>{/if}
+                {label}
+              </dt>
+              <dd class="text-[22px] font-medium tabular-nums">{value}</dd>
+            </div>
+          {/each}
+        </dl>
+      {/if}
+    </section>
 
-<!-- Run History -->
-<div class="card overflow-x-auto">
-  <div class="p-4 border-b border-subtle-light bg-subtle">
-    <h2 class="text-sm font-semibold text-muted uppercase tracking-wider">Run History</h2>
-  </div>
-  
-  <table class="w-full">
-    <thead>
-      <tr class="text-left text-xs text-muted uppercase tracking-wider border-b border-subtle-light">
-        <th class="py-3 px-4 font-medium">Status</th>
-        <th class="py-3 px-4 font-medium">Branch</th>
-        <th class="py-3 px-4 font-medium">Commit</th>
-        <th class="py-3 px-4 font-medium">Duration</th>
-        <th class="py-3 px-4 font-medium">Retries</th>
-        <th class="py-3 px-4 font-medium">Date</th>
-      </tr>
-    </thead>
-    <tbody class="divide-y divide-hair">
-      {#each data.testHistory.history as run}
-        <tr class="hover:bg-subtle transition-colors">
-          <td class="py-4 px-4">
-            <span class="badge {getStatusBadgeClass(run.status)} uppercase">
-              {run.status}
-            </span>
-            {#if run.tags && run.tags.length > 0}
-              {#each run.tags as tag}
-                <span class="badge badge-purple ml-1">{tag}</span>
-              {/each}
+    {#if health?.latestFailure}
+      {@const failure = health.latestFailure}
+      <section class="card p-4 md:p-5" aria-labelledby="failure-title">
+        <header class="flex flex-wrap items-baseline justify-between gap-x-4">
+          <h2 id="failure-title" class="text-[15px] font-semibold">Latest failure</h2>
+          <p class="text-[13px] text-fg-muted">
+            <a href="/runs/{failure.runId}?project={data.projectId}" class="hover:text-fg hover:underline">
+              {failure.branch} · {failure.commitSha.slice(0, 7)}</a>
+            · <time datetime={failure.createdAt}>{shortAge(failure.createdAt, data.now)}</time>{failure.status === 'flaky'
+              ? ', then passed on retry'
+              : ''}
+          </p>
+        </header>
+        {#if failureText}
+          <!-- Focusable, so that the keyboard can scroll a long trace. -->
+          <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+          <pre
+            tabindex="0"
+            aria-label="Error"
+            class="mt-3 max-h-96 overflow-auto rounded-lg bg-subtle p-4 font-mono text-xs leading-[19px] break-words whitespace-pre-wrap"
+          >{failureText}</pre>
+          <div class="mt-3 flex gap-2">
+            {#if failure.stack && failure.stack !== failure.message}
+              <button type="button" aria-expanded={showStack} onclick={() => (showStack = !showStack)} class="pill-btn pill-btn-ghost max-md:h-11">
+                {showStack ? 'Hide stack trace' : 'Show stack trace'}
+                <Icon name="chevron-down" size={15} class="transition-[rotate] duration-200 {showStack ? 'rotate-180' : ''}" />
+              </button>
             {/if}
-          </td>
-          <td class="py-4 px-4 font-mono text-sm font-medium">{run.branch}</td>
-          <td class="py-4 px-4 font-mono text-muted text-sm">{run.commitSha.slice(0, 7)}</td>
-          <td class="py-4 px-4 text-muted">{formatDuration(run.durationMs)}</td>
-          <td class="py-4 px-4 text-muted">{run.retryCount}</td>
-          <td class="py-4 px-4 text-muted text-sm">{formatDateTime(run.createdAt)}</td>
-        </tr>
-        {#if run.errorMessage}
-          <tr class="bg-danger-soft">
-            <td colspan="6" class="py-3 px-4">
-              <pre class="text-danger-text text-xs font-mono whitespace-pre-wrap">{run.errorMessage}</pre>
-            </td>
-          </tr>
+            <button type="button" onclick={copyError} class="pill-btn pill-btn-ghost max-md:h-11">
+              <Icon name={copied ? 'check' : 'copy'} size={15} />
+              <span aria-live="polite">{copied ? 'Copied' : 'Copy error'}</span>
+            </button>
+          </div>
+        {:else}
+          <p class="mt-2 text-[13px] text-fg-muted">The report has no error message.</p>
         {/if}
-        {#if run.annotations && run.annotations.length > 0}
-          <tr class="bg-subtle">
-            <td colspan="6" class="py-2 px-4">
-              <div class="flex flex-col gap-1 text-xs text-muted">
-                {#each run.annotations as annotation}
-                  <span><span class="font-medium">{annotation.type}</span>{annotation.description ? `: ${annotation.description}` : ''}</span>
-                {/each}
-              </div>
-            </td>
-          </tr>
+      </section>
+    {/if}
+
+    <section class="card px-4 pt-4 pb-2 md:px-5" aria-labelledby="history-title">
+      <header class="flex min-h-[34px] items-center justify-between gap-4 pb-1.5">
+        <h2 id="history-title" class="text-[15px] font-semibold">Run history</h2>
+        {#if problems.length > 0 && problems.length < history.length}
+          <Segments
+            label="Filter the history"
+            items={[
+              { value: 'all' as const, label: 'All', count: history.length },
+              { value: 'problems' as const, label: 'Problems', count: problems.length },
+            ]}
+            value={filter}
+            onselect={(value) => (filter = value)}
+          />
         {/if}
-      {/each}
-    </tbody>
-  </table>
+      </header>
+      {#if history.length === 0}
+        <p class="py-6 text-center text-[13px] text-fg-muted">This project has no result for this test.</p>
+      {/if}
+      <ul>
+        {#each visible as run (run.id)}
+          {@const look = resultLook(run.status)}
+          <li>
+            <a href="/runs/{run.runId}?project={data.projectId}" class="-mx-2 flex items-center gap-3.5 rounded-lg px-2 py-2.5 hover:bg-subtle">
+              <span class="flex size-8 shrink-0 items-center justify-center rounded-lg {look.tile}"><Icon name={look.icon} /></span>
+              <span class="min-w-0 flex-1">
+                <span class="block truncate text-[13px] text-fg-muted">
+                  <span class="mr-1 font-medium {look.text}">{look.label}</span>
+                  {run.branch} · {run.commitSha.slice(0, 7)}
+                </span>
+                <span class="block truncate text-xs leading-5 text-fg-muted {run.status === 'failed' && run.errorMessage ? 'font-mono' : ''}">
+                  {resultDetail(run)}
+                </span>
+              </span>
+              <span class="text-[13px] text-fg-muted tabular-nums max-md:hidden">{formatDuration(run.durationMs)}</span>
+              <time datetime={run.createdAt} class="w-14 text-right text-xs whitespace-nowrap text-fg-muted">{shortAge(run.createdAt, data.now)}</time>
+            </a>
+          </li>
+        {/each}
+      </ul>
+      {#if visible.length < matching.length}
+        <p class="flex justify-center py-2">
+          <button type="button" onclick={() => (expanded = true)} class="pill-btn pill-btn-ghost max-md:h-11 max-md:w-full max-md:justify-center">
+            Show {matching.length - visible.length} more {matching.length - visible.length === 1 ? 'result' : 'results'}
+          </button>
+        </p>
+      {/if}
+    </section>
+  </div>
+
+  <div class="grid min-w-0 items-start gap-3 md:grid-cols-2 md:gap-4 xl:grid-cols-1">
+    {#if health && health.flakeRate !== null}
+      <section class="card flex flex-col gap-3.5 p-4 md:p-5" aria-labelledby="rate-title">
+        <div>
+          <h2 id="rate-title" class="text-[13px] text-fg-muted">Problem runs</h2>
+          <p class="text-2xl font-medium">{problemRate(health.flakeRate)}</p>
+          <p class="text-[13px] text-fg-muted">{limitLabel(health.flakeRate, health.flakeThreshold)}</p>
+        </div>
+        <DailyChart daily={health.daily} />
+      </section>
+    {/if}
+
+    {#if latest}
+      <section class="card p-4 md:p-5" aria-labelledby="about-title">
+        <h2 id="about-title" class="text-[15px] font-semibold">About this test</h2>
+        <dl class="mt-3 flex flex-col gap-2.5">
+          {#if latest.testFile}{@render fact('File', latest.testFile, true)}{/if}
+          {#if data.testHistory.flakyInfo && data.testHistory.flakyInfo.status !== 'resolved'}
+            {@render fact('Flaky since', formatDate(data.testHistory.flakyInfo.firstDetected))}
+          {/if}
+          {#if health?.lastPassedAt}{@render fact('Last passed on the first attempt', formatDate(health.lastPassedAt))}{/if}
+          {#if latest.tags?.length}{@render fact('Tags', latest.tags.join(', '))}{/if}
+          {#each latest.annotations ?? [] as annotation, i (i)}
+            {@render fact(annotation.type, annotation.description || 'Yes')}
+          {/each}
+        </dl>
+      </section>
+    {/if}
+
+    {#if health && (health.muted || canMuteThis)}
+      {@const note = muteNote(health.muted)}
+      <section class="card px-4 py-3.5">
+        <h2 class="text-[13px] font-medium">{note.title}</h2>
+        <p class="mt-0.5 text-xs text-fg-muted">{note.text}</p>
+      </section>
+    {/if}
+  </div>
 </div>
+
+<MuteToast {muting} {action} />

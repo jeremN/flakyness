@@ -128,8 +128,8 @@ describeWithDb('Projects API Integration Tests', () => {
   describe('malformed project id → 400 (shared uuid guard)', () => {
     it('rejects a non-UUID id with 400 and the standard error on every id-guarded endpoint', async () => {
       // The guard exists on every endpoint but is only asserted on /quarantine
-      // and /runs/:runId today. These six share the identical guard, untested.
-      for (const path of ['stats', 'flaky-tests', 'runs', 'analysis', 'trend', 'health']) {
+      // and /runs/:runId today. These share the identical guard, untested.
+      for (const path of ['stats', 'flaky-tests', 'runs', 'analysis', 'trend', 'health', 'tests']) {
         const res = await app.request(`/api/v1/projects/not-a-uuid/${path}`);
         expect(res.status, `${path} must 400 on a malformed id`).toBe(400);
         expect((await res.json()).error).toBe('Invalid project ID format');
@@ -950,9 +950,56 @@ describeWithDb('Projects API Integration Tests', () => {
         // Muting hides the test from the to-do list; it does not fix it.
         expect(after.counts.broken).toBe(1);
         expect(after.muted).toEqual({ total: 1, firstName: broken.testName });
+
+        // The same project through the Tests page...
+        const list = await (await app.request(`/api/v1/projects/${project.id}/tests`)).json();
+        expect(list).toMatchObject({ windowDays: 14, minRuns: 3, defaultBranch: 'main', lastRunAt: after.lastRunAt });
+        expect(list.tests.map((t: any) => [t.verdict, t.muted])).toEqual([
+          ['flaky', false], ['broken', true], ['healthy', false],
+        ]);
+        expect(list.tests[0]).toMatchObject({ testFile: 's.spec.ts', totalRuns: 3, mutedAt: null });
+        expect(list.tests[0].flakeRate).toBeCloseTo(1 / 3);
+        expect(list.tests[1]).toMatchObject({ flakyTestId: broken.flakyTestId, flakeRate: 1 });
+        expect(list.tests[1].mutedAt).not.toBeNull();
+
+        // ...and through the page of each test.
+        const testHealth = async (name: string) =>
+          (await app.request(`/api/v1/tests/${encodeURIComponent(name)}/health?project=${project.id}`)).json();
+        expect(await testHealth(broken.testName)).toMatchObject({
+          verdict: 'broken', failed: 3, passed: 0, flaky: 0, totalRuns: 3, flakeRate: 1, avgDurationMs: 1,
+          lastPassedAt: null, flakyTestId: broken.flakyTestId,
+          muted: { at: expect.any(String), automatic: false, until: null },
+          latestFailure: { commitSha: 'health3', status: 'failed', message: 'boom 3\nstack', runId: expect.any(String) },
+        });
+        const unstable = await testHealth(flaky.testName);
+        expect(unstable).toMatchObject({
+          verdict: 'flaky', failed: 0, passed: 2, flaky: 1, recent: ['passed', 'flaky', 'passed'], muted: null,
+          latestFailure: { commitSha: 'health2', status: 'flaky', message: 'late' },
+        });
+        expect(unstable.lastPassedAt).not.toBeNull();
+        expect(unstable.daily).toHaveLength(14);
+        expect(unstable.daily.at(-1)).toMatchObject({ runs: 3, failed: 0, retried: 1 });
+        expect(await testHealth('never seen')).toMatchObject({
+          verdict: 'insufficient-data', totalRuns: 0, flakeRate: null, latestFailure: null, flakyTestId: null,
+        });
       } finally {
         await app.request(`/api/v1/admin/projects/${project.id}`, { method: 'DELETE', headers: auth });
       }
+    });
+  });
+
+  describe('GET /api/v1/projects/:id/tests', () => {
+    it('reads the window from the project, clamps `days`, and ignores an unreadable one', async () => {
+      for (const [query, windowDays] of [['', 14], ['?days=30', 30], ['?days=0', 1], ['?days=999', 90], ['?days=x', 14]]) {
+        const res = await app.request(`/api/v1/projects/${testProjectId}/tests${query}`);
+        expect(res.status).toBe(200);
+        expect((await res.json()).windowDays, `days for "${query}"`).toBe(windowDays);
+      }
+    });
+
+    it('returns 404 for an unknown project', async () => {
+      const res = await app.request(`/api/v1/projects/${randomUUID()}/tests`);
+      expect(res.status).toBe(404);
     });
   });
 

@@ -21,10 +21,13 @@
   const administration = $derived(adminNav(data.user?.isGlobalAdmin ?? false));
   const inAdministration = $derived(administration.some((item) => isActive(item, path)));
   const current = $derived([...MAIN_NAV, ...administration].find((item) => isActive(item, path)));
+  const testName = $derived(page.params?.testName);
   const userName = $derived(data.user?.displayName || data.user?.email || '');
 
-  // Only the home page loads these; the top bar shows them when they are there.
-  const health = $derived(page.data?.health as ProjectHealth | null | undefined);
+  // Only some pages load these; the top bar shows them when they are there.
+  const health = $derived(
+    (page.data?.health ?? page.data?.list) as Pick<ProjectHealth, 'lastRunAt' | 'defaultBranch'> | null | undefined
+  );
   const now = $derived(page.data?.now as number | undefined);
 
   let menuOpen = $state(false);
@@ -149,7 +152,7 @@
     >
       {@render projectButton('mt-1 max-md:hidden')}
 
-      <form action="/analysis" role="search" class="relative shrink-0 max-md:mt-2">
+      <form action="/tests" role="search" class="relative shrink-0 max-md:mt-2">
         {#if data.selectedProject}
           <input type="hidden" name="project" value={data.selectedProject.id} />
         {/if}
@@ -227,7 +230,13 @@
                 <Icon name="chevron-right" size={14} class="text-fg-subtle" />
               </li>
             {/if}
-            <li class="font-medium">{current?.label ?? 'Flackyness'}</li>
+            {#if testName && current}
+              <li class="flex items-center gap-2 text-fg-muted">
+                <a href={appendProjectParam(current.href, data.selectedProject?.id)} class="hover:text-fg">{current.label}</a>
+                <Icon name="chevron-right" size={14} class="text-fg-subtle" />
+              </li>
+            {/if}
+            <li class="min-w-0 truncate font-medium" aria-current="page">{testName ?? current?.label ?? 'Flackyness'}</li>
           </ol>
         </nav>
         {#if health?.lastRunAt && now}

@@ -223,6 +223,8 @@ describeWithDb('read endpoint gating — project-token fallback', () => {
     },
     { name: '/projects/:id/analysis', path: (a, b) => `/api/v1/projects/${a}/analysis?project=${b}` },
     { name: '/projects/:id/trend', path: (a, b) => `/api/v1/projects/${a}/trend?project=${b}` },
+    { name: '/projects/:id/health', path: (a, b) => `/api/v1/projects/${a}/health?project=${b}` },
+    { name: '/projects/:id/tests', path: (a, b) => `/api/v1/projects/${a}/tests?project=${b}` },
     {
       name: '/tests/:testName/history?project=',
       path: (a) => `/api/v1/tests/some-test/history?project=${a}`,
@@ -230,6 +232,10 @@ describeWithDb('read endpoint gating — project-token fallback', () => {
     {
       name: '/tests/:testName/trend?project=',
       path: (a) => `/api/v1/tests/some-test/trend?project=${a}`,
+    },
+    {
+      name: '/tests/:testName/health?project=',
+      path: (a) => `/api/v1/tests/some-test/health?project=${a}`,
     },
   ];
 
@@ -306,6 +312,8 @@ describeWithDb('read endpoint gating — project-token fallback', () => {
     },
     { name: '/projects/:id/analysis', path: (a) => `/api/v1/projects/${a}/analysis` },
     { name: '/projects/:id/trend', path: (a) => `/api/v1/projects/${a}/trend` },
+    { name: '/projects/:id/health', path: (a) => `/api/v1/projects/${a}/health` },
+    { name: '/projects/:id/tests', path: (a) => `/api/v1/projects/${a}/tests` },
     {
       name: '/tests/:testName/history?project=',
       path: (a) => `/api/v1/tests/some-test/history?project=${a}`,
@@ -314,10 +322,14 @@ describeWithDb('read endpoint gating — project-token fallback', () => {
       name: '/tests/:testName/trend?project=',
       path: (a) => `/api/v1/tests/some-test/trend?project=${a}`,
     },
+    {
+      name: '/tests/:testName/health?project=',
+      path: (a) => `/api/v1/tests/some-test/health?project=${a}`,
+    },
   ];
 
   it.each(ACCEPT_ROUTES)(
-    'ACCEPTE le token du projet A sur $name (matrice accept des 9 routes scoped)',
+    'ACCEPTE le token du projet A sur $name (matrice accept des routes scoped)',
     async ({ path }) => {
       process.env.READ_TOKEN = 'read-secret';
       const res = await app.request(path(projectA.id), {

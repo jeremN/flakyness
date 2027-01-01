@@ -74,10 +74,7 @@ SvelteKit dashboard. Deep context: `.agent/CONTEXT.md`. API contract:
   render-test files must NOT carry the `+` prefix
   (`page.svelte.test.ts`/`layout.svelte.test.ts`/`error.svelte.test.ts`) —
   SvelteKit's route scanner rejects `+`-prefixed non-reserved files; the
-  component imports keep the `+`. Chart pages stub `Chart.svelte`
-  (`Chart.stub.svelte`) in these tests, so a rendered assertion still cannot
-  catch the chart-registration no-op — that stays guarded by
-  `chart-registration.test.ts`. See plans 045 (extraction) and 046 (render
+  component imports keep the `+`. See plans 045 (extraction) and 046 (render
   tests). **Browser-mode tests apply real Tailwind CSS**:
   `vitest.browser.config.ts` registers `tailwindcss()` before `sveltekit()`,
   the same order as `vite.config.ts`. Before 2026-11-03 it
@@ -345,13 +342,9 @@ SvelteKit dashboard. Deep context: `.agent/CONTEXT.md`. API contract:
   `quarantine_events` row — the audit trail (auto **and** manual transitions)
   must stay complete (plan 051). Decimal columns (`flake_rate`, `threshold`)
   store strings: write via `.toFixed(4)`, compare via `Number(...)`.
-- New dashboard chart types must be registered in `Chart.svelte`'s
-  `echarts.use([...])` or they render blank (modular ECharts imports). An
-  unregistered series type is a **silent no-op** — no throw, no dev warning
-  (compiled out of production builds), axes still paint. Guarded by
-  `apps/dashboard/src/lib/components/chart-registration.test.ts` (a static
-  scan, not a rendered assertion); the E2E chart spec explicitly cannot
-  catch this class of bug.
+- Dashboard charts are plain HTML and CSS (`DailyChart.svelte`,
+  `RecentResults.svelte`), without a chart library. Each bar has a text
+  equivalent for screen readers.
 - **Time-series buckets: no data is `null`, never `0`.** "It didn't run" and
   "it ran and nothing flaked" are different facts — see
   `GET /api/v1/tests/:testName/trend` in `routes/tests.ts`.

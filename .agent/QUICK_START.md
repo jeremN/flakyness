@@ -7,7 +7,7 @@ Self-hosted flaky test tracker. GitLab CI → Hono API → PostgreSQL → Svelte
 
 ## Tech Stack
 - Hono + Drizzle ORM (API)
-- SvelteKit + Tailwind + ECharts (Dashboard)
+- SvelteKit + Tailwind (Dashboard)
 - PostgreSQL (Database)
 
 ## File You Need to Know First

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-vi.mock('$app/state', () => ({ page: { url: new URL('http://localhost/flaky?project=p1') } }));
+vi.mock('$app/state', () => ({ page: { url: new URL('http://localhost/tests?project=p1') } }));
 import { render } from 'vitest-browser-svelte';
 import { page as vitestPage } from 'vitest/browser';
 import TeamSwitcher from './TeamSwitcher.svelte';
@@ -30,11 +30,11 @@ describe('TeamSwitcher', () => {
   it('preserves the rest of the query string when linking to a team', async () => {
     render(TeamSwitcher, { props: { teams: [teamA, teamB], activeTeam: null } });
 
-    // $app/state is mocked to /flaky?project=p1 — switching teams must not
+    // $app/state is mocked to /tests?project=p1 — switching teams must not
     // drop the existing project= param.
     await expect
       .element(vitestPage.getByRole('link', { name: 'Team Alpha' }))
-      .toHaveAttribute('href', '/flaky?project=p1&team=t1');
+      .toHaveAttribute('href', '/tests?project=p1&team=t1');
   });
 
   it('"All teams" removes the team param while preserving the rest of the query string', async () => {
@@ -42,7 +42,7 @@ describe('TeamSwitcher', () => {
 
     await expect
       .element(vitestPage.getByRole('link', { name: 'All teams' }))
-      .toHaveAttribute('href', '/flaky?project=p1');
+      .toHaveAttribute('href', '/tests?project=p1');
   });
 
   it('marks the active team current, not the others', async () => {

@@ -31,11 +31,11 @@ const user = (over: Partial<SessionUser> = {}): SessionUser => ({
 
 const TEAMS: TeamSummary[] = [{ id: 't-admin', name: 'Owned', role: 'team_admin' }];
 
-const mockedGetFlakyTests = vi.fn();
+const mockedGetProjectTests = vi.fn();
 const mockedSetFlakyStatus = vi.fn();
 
 vi.mocked(createApi).mockReturnValue({
-  getFlakyTests: mockedGetFlakyTests,
+  getProjectTests: mockedGetProjectTests,
   setFlakyStatus: mockedSetFlakyStatus,
 } as unknown as ReturnType<typeof createApi>);
 
@@ -58,7 +58,7 @@ function loadEvent(
     searchParams = '',
   } = overrides;
   return {
-    url: new URL(`http://localhost/flaky${searchParams}`),
+    url: new URL(`http://localhost/tests${searchParams}`),
     parent: async () => ({ selectedProject }),
     locals: { user: sessionUser, teams, sessionToken, clientIp },
   } as any;
@@ -78,7 +78,7 @@ function formEvent(
 }
 
 beforeEach(() => {
-  mockedGetFlakyTests.mockReset();
+  mockedGetProjectTests.mockReset();
   mockedSetFlakyStatus.mockReset();
   // The factory mock itself (`createApi`) is never reset by the two lines
   // above — only the methods it returns are. Without this, `load`'s correct
@@ -89,15 +89,15 @@ beforeEach(() => {
   vi.mocked(createApi).mockClear();
 });
 
-describe('flaky/+page.server load', () => {
+describe('tests/+page.server load', () => {
   it('returns canMute: true for a caller canMuteTests accepts', async () => {
-    mockedGetFlakyTests.mockResolvedValue([]);
+    mockedGetProjectTests.mockResolvedValue({ tests: [] });
     const result = (await load(loadEvent({ sessionUser: user(), teams: TEAMS }))) as any;
     expect(result.canMute).toBe(true);
   });
 
   it('returns canMute: false for a caller canMuteTests rejects', async () => {
-    mockedGetFlakyTests.mockResolvedValue([]);
+    mockedGetProjectTests.mockResolvedValue({ tests: [] });
     const result = (await load(loadEvent({ sessionUser: user(), teams: [] }))) as any;
     expect(result.canMute).toBe(false);
   });
@@ -107,20 +107,32 @@ describe('flaky/+page.server load', () => {
       loadEvent({ selectedProject: null, sessionUser: user({ isGlobalAdmin: true }) })
     )) as any;
     expect(result.canMute).toBe(false);
-    expect(mockedGetFlakyTests).not.toHaveBeenCalled();
+    expect(mockedGetProjectTests).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['', null],
+    ['?days=30', 30],
+    ['?days=0', 1],
+    ['?days=500', 90],
+    ['?days=abc', null],
+  ])('asks for the period in "%s"', async (searchParams, days) => {
+    mockedGetProjectTests.mockResolvedValue({ tests: [] });
+    await load(loadEvent({ searchParams }));
+    expect(mockedGetProjectTests).toHaveBeenCalledWith('p1', days);
   });
 
   // Distinct, both non-null: an argument swap (createApi(clientIp, sessionToken))
   // compiles clean since both are `string | null` — only a call-site assertion
   // with two distinguishable values catches it.
   it('builds the client from the request session, not a swapped pair', async () => {
-    mockedGetFlakyTests.mockResolvedValue([]);
+    mockedGetProjectTests.mockResolvedValue({ tests: [] });
     await load(loadEvent({ sessionToken: 'sess-1', clientIp: '203.0.113.7' }));
     expect(createApi).toHaveBeenCalledWith('sess-1', '203.0.113.7');
   });
 });
 
-describe('flaky/+page.server setStatus action', () => {
+describe('tests/+page.server setStatus action', () => {
   it('rejects a request missing id or an invalid status before calling the API', async () => {
     const result = (await actions.setStatus(formEvent({ status: 'ignored' }))) as any;
     expect(result.status).toBe(400);

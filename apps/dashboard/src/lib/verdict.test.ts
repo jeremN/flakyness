@@ -1,40 +1,55 @@
-import { describe, it, expect } from 'vitest';
-import { verdictBadgeClass, verdictLabel, verdictReason, verdictSummary } from './verdict';
-import type { Verdict } from '../app.d';
+import { describe, expect, it } from 'vitest';
+import { ALL_VERDICTS, attentionReason, verdictLabel, verdictLook, verdictReason } from './verdict';
+import { icons } from './icons';
+import type { ListedTest } from '../app.d';
 
-const test = (verdict: Verdict, over = {}) => ({
-  verdict, unstableCommits: 0, totalCommits: 10, consecutiveFailures: 0, ...over,
+const test = (over: Partial<ListedTest>): ListedTest => ({
+  testName: 't', testFile: null, verdict: 'broken', unstableCommits: 0, totalCommits: 10, consecutiveFailures: 0,
+  failingSince: null, recent: [], totalRuns: 10, flakeRate: 0.5, lastSeen: null, muted: false, mutedAt: null,
+  flakyTestId: null, ...over,
 });
 
-describe('verdict labels', () => {
-  it.each([
-    ['broken', 'Broken', 'badge-red'],
-    ['failing', 'Failing', 'badge-red'],
-    ['flaky', 'Unstable', 'badge-orange'],
-    ['healthy', 'Healthy', 'badge-green'],
-    ['insufficient-data', 'Not enough data', 'badge-gray'],
-  ] as const)('%s', (verdict, label, badge) => {
-    expect(verdictLabel(verdict)).toBe(label);
-    expect(verdictBadgeClass(verdict)).toBe(badge);
+it('names every verdict, and gives it an icon that exists', () => {
+  expect(ALL_VERDICTS.map(verdictLabel)).toEqual(['Broken', 'Failing', 'Unstable', 'Not enough data', 'Healthy']);
+  for (const verdict of ALL_VERDICTS) expect(icons).toHaveProperty(verdictLook(verdict).icon);
+});
+
+describe('attentionReason', () => {
+  it('dates a streak, but not a single failure', () => {
+    const failingSince = '2026-07-08T23:30:00Z';
+    expect(attentionReason(test({ consecutiveFailures: 6, failingSince }), 'main')).toBe(
+      'Failed the last 6 runs on main, since Jul 8'
+    );
+    expect(attentionReason(test({ verdict: 'failing', consecutiveFailures: 1, failingSince }), 'dev')).toBe(
+      'Failed the latest run on dev'
+    );
+  });
+
+  it('explains instability', () => {
+    expect(attentionReason(test({ verdict: 'flaky', unstableCommits: 1, totalCommits: 1 }), 'main')).toBe(
+      'Mixed results on 1 of 1 commit'
+    );
+    expect(attentionReason(test({ verdict: 'flaky' }), 'main')).toBe('Keeps breaking and recovering on main');
   });
 });
 
 describe('verdictReason', () => {
-  it('names the branch and the evidence', () => {
-    expect(verdictReason(test('broken', { consecutiveFailures: 4 }), 'develop')).toBe('Last 4 results on develop failed');
-    expect(verdictReason(test('failing', { consecutiveFailures: 1 }), 'main')).toBe('Latest result on main failed');
-    expect(verdictReason(test('flaky', { unstableCommits: 2 }), 'main')).toBe('Mixed results on 2 of 10 commits');
-    expect(verdictReason(test('flaky'), 'main')).toBe('Keeps breaking and recovering on main');
-    expect(verdictReason(test('insufficient-data'), 'main')).toBe('Failed only outside main');
-    expect(verdictReason(test('healthy'), 'main')).toBe('');
-  });
-});
+  const reason = (over: Partial<ListedTest>) =>
+    verdictReason(test(over), { defaultBranch: 'main', minRuns: 3, windowDays: 14 });
 
-describe('verdictSummary', () => {
-  it('counts worst first and leaves absent verdicts out', () => {
-    expect(verdictSummary([test('healthy'), test('flaky'), test('broken'), test('healthy')])).toBe(
-      '1 Broken · 1 Unstable · 2 Healthy'
-    );
-    expect(verdictSummary([])).toBe('');
+  it('claims that every run passed only when it is true', () => {
+    expect(reason({ verdict: 'healthy', flakeRate: 0 })).toBe('Passed every run');
+    expect(reason({ verdict: 'healthy', flakeRate: 0.02 })).toBe('No current problem');
+  });
+
+  it('says why there is no verdict', () => {
+    const verdict = 'insufficient-data';
+    expect(reason({ verdict, totalRuns: 0, flakeRate: null })).toBe('No run in the last 14 days');
+    expect(reason({ verdict, totalRuns: 1 })).toBe('Only 1 run so far, 3 needed');
+    expect(reason({ verdict, totalRuns: 3 })).toBe('Failed only outside main');
+  });
+
+  it('explains a problem like the home page does', () => {
+    expect(reason({ verdict: 'broken', consecutiveFailures: 4 })).toBe('Failed the last 4 runs on main');
   });
 });

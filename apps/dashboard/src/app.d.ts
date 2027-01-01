@@ -35,35 +35,8 @@ export interface TestRun {
   createdAt: string;
 }
 
-export interface TestFlakiness {
-  testName: string;
-  testFile: string;
-  totalRuns: number;
-  passCount: number;
-  failCount: number;
-  flakyCount: number;
-  flakeRate: number;
-  isFlaky: boolean;
-  lastSeen: string;
-}
-
 // Mirrors apps/api/src/services/verdict.ts.
 export type Verdict = 'healthy' | 'flaky' | 'broken' | 'failing' | 'insufficient-data';
-
-export interface TestAnalysis extends TestFlakiness {
-  verdict: Verdict;
-  unstableCommits: number;
-  totalCommits: number;
-  consecutiveFailures: number;
-}
-
-export interface AnalysisResponse {
-  windowDays: number;
-  threshold: number;
-  defaultBranch: string;
-  flakyTests: TestAnalysis[];
-  allTests: TestAnalysis[];
-}
 
 export type AttentionVerdict = 'broken' | 'failing' | 'flaky';
 
@@ -96,25 +69,69 @@ export interface ProjectHealth {
   daily: { date: string; runs: number; failed: number | null; retried: number | null }[];
 }
 
-export type TrendDirection = 'improving' | 'worsening' | 'stable' | 'insufficient-data';
-
-export interface TestTrendBucket {
-  date: string;
+// One test of GET /api/v1/projects/:id/tests
+export interface ListedTest {
+  testName: string;
+  testFile: string | null;
+  verdict: Verdict;
+  unstableCommits: number;
+  totalCommits: number;
+  consecutiveFailures: number;
+  failingSince: string | null;
+  // Oldest first.
+  recent: string[];
   totalRuns: number;
-  failed: number;
-  flaky: number;
-  // `null` means the test did not run that day — distinct from `0`, which
-  // means it ran and never flaked. See apps/api/src/routes/tests.ts
-  // `buildTrend` and docs/API.md.
+  // `null`, not 0, for a test that did not run in the window.
   flakeRate: number | null;
+  lastSeen: string | null;
+  muted: boolean;
+  mutedAt: string | null;
+  // `null` when there is no flaky-test record to mute.
+  flakyTestId: string | null;
 }
 
-export interface TestTrend {
+export interface ProjectTests {
+  windowDays: number;
+  minRuns: number;
+  defaultBranch: string;
+  lastRunAt: string | null;
+  // Most urgent first.
+  tests: ListedTest[];
+}
+
+// GET /api/v1/tests/:testName/health
+export interface TestHealth {
   testName: string;
-  projectId: string;
-  days: number;
-  direction: TrendDirection;
-  trend: TestTrendBucket[];
+  windowDays: number;
+  minRuns: number;
+  flakeThreshold: number;
+  defaultBranch: string;
+  lastRunAt: string | null;
+  verdict: Verdict;
+  unstableCommits: number;
+  totalCommits: number;
+  consecutiveFailures: number;
+  failingSince: string | null;
+  recent: string[];
+  totalRuns: number;
+  passed: number;
+  failed: number;
+  flaky: number;
+  flakeRate: number | null;
+  avgDurationMs: number | null;
+  lastPassedAt: string | null;
+  flakyTestId: string | null;
+  muted: { at: string | null; automatic: boolean; until: string | null } | null;
+  latestFailure: {
+    runId: string;
+    branch: string;
+    commitSha: string;
+    createdAt: string;
+    status: string;
+    message: string | null;
+    stack: string | null;
+  } | null;
+  daily: ProjectHealth['daily'];
 }
 
 // One row from GET /api/v1/projects/:id/runs/:runId's `results` array — a
@@ -157,9 +174,11 @@ export interface TestHistory {
   };
   history: Array<{
     id: string;
+    runId: string;
+    testFile: string | null;
     status: string;
-    durationMs: number;
-    retryCount: number;
+    durationMs: number | null;
+    retryCount: number | null;
     errorMessage: string | null;
     tags: string[] | null;
     annotations: { type: string; description?: string }[] | null;

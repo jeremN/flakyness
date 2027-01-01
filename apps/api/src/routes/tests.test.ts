@@ -320,6 +320,15 @@ describeWithDb('Tests API Integration Tests', () => {
     });
   });
 
+  describe('GET /api/v1/tests/:testName/health', () => {
+    it('requires a readable project', async () => {
+      const status = async (query: string) => (await app.request(`/api/v1/tests/some-test/health${query}`)).status;
+      expect(await status('')).toBe(400);
+      expect(await status('?project=not-a-uuid')).toBe(400);
+      expect(await status('?project=00000000-0000-4000-8000-000000000000')).toBe(404);
+    });
+  });
+
   describe('GET /api/v1/tests/flaky/:id', () => {
     it('should return 404 for a non-existent flaky test id', async () => {
       const res = await app.request(`/api/v1/tests/flaky/${randomUUID()}`);

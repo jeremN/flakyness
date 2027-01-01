@@ -8,8 +8,7 @@ const active = (path: string) =>
 describe('navigation', () => {
   it.each([
     ['/', ['Overview']],
-    ['/flaky', ['Tests']],
-    ['/analysis', ['Tests']],
+    ['/tests', ['Tests']],
     ['/tests/signs%20in', ['Tests']],
     ['/runs/r1', ['Runs']],
     ['/admin', ['Projects']],

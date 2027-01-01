@@ -1,4 +1,5 @@
-import type { AttentionTest, AttentionVerdict, ProjectHealth, TestRun } from '../app.d';
+import type { AttentionVerdict, ProjectHealth, TestRun } from '../app.d';
+import { shortDay } from './verdict';
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -22,23 +23,6 @@ export function healthHeadline(
   if (counts['insufficient-data'] === totalTests) return 'Too early to tell';
   if (counts['insufficient-data'] > 0) return 'No known problems';
   return totalTests === 1 ? 'The only test is healthy' : `All ${totalTests} tests are healthy`;
-}
-
-/** Why a test needs attention, next to its verdict. */
-export function attentionReason(test: AttentionTest, defaultBranch: string): string {
-  if (test.verdict === 'flaky') {
-    return test.unstableCommits > 0
-      ? `Mixed results on ${test.unstableCommits} of ${plural(test.totalCommits, 'commit')}`
-      : `Keeps breaking and recovering on ${defaultBranch}`;
-  }
-  if (test.consecutiveFailures === 1) return `Failed the latest run on ${defaultBranch}`;
-  const streak = `Failed the last ${test.consecutiveFailures} runs on ${defaultBranch}`;
-  return test.failingSince ? `${streak}, since ${shortDay(test.failingSince)}` : streak;
-}
-
-/** "Dec 31". In UTC, like the API's days, so the server and the browser agree. */
-export function shortDay(date: string): string {
-  return new Date(date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 }
 
 /** "now", "12 min", "6 h", "3 d", then a date once a week has passed. */

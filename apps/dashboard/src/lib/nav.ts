@@ -11,10 +11,10 @@ export interface NavItem {
 export const MAIN_NAV: NavItem[] = [
   { href: '/', label: 'Overview', icon: 'house' },
   {
-    href: '/flaky',
+    href: '/tests',
     label: 'Tests',
     icon: 'list-checks',
-    owns: (path) => path === '/analysis' || path.startsWith('/tests/'),
+    owns: (path) => path.startsWith('/tests/'),
   },
   { href: '/runs', label: 'Runs', icon: 'history', owns: (path) => path.startsWith('/runs/') },
 ];

@@ -18,12 +18,12 @@
    at the repo root, see `docs/GITHUB_ACTION.md`)
 2. **Detects** flaky tests by analyzing historical results
 3. **Visualizes** flakiness metrics in a SvelteKit dashboard
-4. **Tracks** test stability over time with ECharts, incl. a per-test trend
+4. **Tracks** test stability over time, per test and per day
 
 ### Tech Stack
 - **Backend:** Hono (TypeScript) + Node.js 24
 - **Database:** PostgreSQL + Drizzle ORM
-- **Dashboard:** SvelteKit + Tailwind CSS v4 (via `@tailwindcss/vite`) + ECharts
+- **Dashboard:** SvelteKit + Tailwind CSS v4 (via `@tailwindcss/vite`)
 - **Deployment:** Docker Compose
 
 ### Toolchain (important)
@@ -77,16 +77,14 @@ flackyness/
 │       │   ├── routes/              # SvelteKit pages
 │       │   │   ├── +layout.svelte   # ⭐ Main layout + sidebar
 │       │   │   ├── +page.svelte     # Overview page
-│       │   │   ├── flaky/           # Flaky tests page
 │       │   │   ├── runs/            # Test runs page
-│       │   │   ├── analysis/        # Analysis view (surfaces GET /analysis)
+│       │   │   ├── tests/           # Tests page (/flaky and /analysis redirect to it)
 │       │   │   └── tests/[testName]/ # Test detail page
 │       │   └── lib/
 │       │       ├── api.ts           # ⭐ API client
 │       │       └── components/      # Reusable components
-│       │           ├── Chart.svelte
-│       │           ├── ErrorState.svelte
-│       │           └── chart-registration.test.ts # static guard, see AGENTS.md conventions
+│       │           ├── DailyChart.svelte
+│       │           └── ErrorState.svelte
 │       └── Dockerfile
 │
 ├── docs/
@@ -289,9 +287,6 @@ dogfoods the suite's own `report.json` back through `POST /api/v1/reports`
 using a token freshly minted via `rotate-token`, confirming the ingest path
 works end-to-end on the project's own CI. This is informational only: `e2e`
 is not yet a required branch-protection check (see the Toolchain section).
-The chart spec deliberately does **not** guard the ECharts-registration bug
-(plan 008) — it can't; see `chart-registration.test.ts` and the AGENTS.md
-convention instead.
 
 ---
 

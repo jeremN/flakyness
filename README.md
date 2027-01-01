@@ -6,7 +6,7 @@ A self-hosted flaky test tracking system for CI/CD pipelines. Collect, analyze, 
 
 - 📊 **Dashboard** - Visualize flaky test trends and metrics
 - 🔍 **Flaky Detection** - Automatically detect tests with inconsistent results
-- 📈 **Trend Analysis** - Track flake rates over time with ECharts
+- 📈 **Trend Analysis** - See the problems of each test and each day
 - 🔌 **GitLab CI Integration** - Simple curl-based report upload
 - 🐙 **GitHub Action** - Upload reports and comment known-flaky failures on PRs
 - ♿ **Quality Audits** - a11y / SEO / perf checks over a URL list with per-branch regression detection ([apps/auditor](apps/auditor/README.md))
@@ -18,7 +18,7 @@ A self-hosted flaky test tracking system for CI/CD pipelines. Collect, analyze, 
 |-----------|------------|
 | **Backend** | Hono + TypeScript |
 | **Database** | PostgreSQL + Drizzle ORM |
-| **Dashboard** | SvelteKit + ECharts |
+| **Dashboard** | SvelteKit |
 | **Deployment** | Docker Compose |
 
 ## Quick Start
@@ -197,10 +197,12 @@ See [docs/API.md](docs/API.md) for full API documentation.
 | `GET` | `/api/v1/projects` | - | List projects |
 | `GET` | `/api/v1/projects/:id/stats` | - | Project statistics |
 | `GET` | `/api/v1/projects/:id/flaky-tests` | - | Flaky tests list |
+| `GET` | `/api/v1/projects/:id/tests` | - | Every test with its verdict |
 | `GET` | `/api/v1/projects/:id/runs` | - | Test runs list |
 | `GET` | `/api/v1/projects/:id/analysis` | - | Real-time flakiness analysis |
 | `GET` | `/api/v1/projects/:id/trend` | - | Flake rate trend data |
 | `GET` | `/api/v1/tests/:name/history` | - | Test history |
+| `GET` | `/api/v1/tests/:name/health` | - | Verdict and latest failure of a test |
 | `GET` | `/api/v1/tests/flaky/:id` | - | Flaky test by ID |
 
 ### Admin API

@@ -6,7 +6,6 @@ import {
   runDurationMs,
   getPassRate,
   getPassRateClass,
-  trendTooltipLabel,
 } from './format';
 
 describe('formatDate', () => {
@@ -64,13 +63,4 @@ describe('getPassRateClass', () => {
     expect(getPassRateClass(70)).toBe('badge-orange');
   });
   it('is red below 70', () => expect(getPassRateClass(69.9)).toBe('badge-red'));
-});
-
-describe('trendTooltipLabel', () => {
-  it('says "no runs" for a null gap day, never "null%"', () => {
-    expect(trendTooltipLabel(null)).toBe('no runs');
-  });
-  it('is a percent string for a value', () => {
-    expect(trendTooltipLabel(12.5)).toBe('12.5%');
-  });
 });

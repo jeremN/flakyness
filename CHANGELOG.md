@@ -17,6 +17,13 @@
   its run history and its problems per day.
 - `GET /api/v1/projects/:id/tests` and `GET /api/v1/tests/:name/health` return
   the data of these two pages.
+- New Runs page: runs by day, with filters by outcome and branch, and access to
+  every stored run instead of the latest 50.
+- New page for each run: what failed, which failures are new, the errors with
+  their stack trace, and the slowest tests.
+- `GET /api/v1/projects/:id/runs` accepts `offset`, `status` and `branch`, and
+  also returns counts and branches. `GET /api/v1/projects/:id/runs/:runId` also
+  returns `earlier` for each problem, and `slowest`.
 - The flake rate trend charts left the dashboard. The API still returns the
   trends.
 

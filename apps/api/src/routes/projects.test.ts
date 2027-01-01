@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { randomUUID } from 'crypto';
-import { db, flakyTests, testRuns } from '../db';
+import { eq } from 'drizzle-orm';
+import { db, flakyTests, projects, testRuns } from '../db';
 import { escapeRegex, buildGrepInvert, RUN_RESULTS_CAP } from './projects';
 
 const hasDatabase = !!process.env.DATABASE_URL;
@@ -368,6 +369,57 @@ describeWithDb('Projects API Integration Tests', () => {
     });
   });
 
+  describe('GET /api/v1/projects/:id/runs filters', () => {
+    let id: string;
+    const list = async (query = '') => {
+      const res = await app.request(`/api/v1/projects/${id}/runs${query}`);
+      expect(res.status).toBe(200);
+      return res.json();
+    };
+    const commits = (body: { runs: { commitSha: string }[] }) => body.runs.map((r) => r.commitSha);
+
+    beforeAll(async () => {
+      const [project] = await db
+        .insert(projects)
+        .values({ name: `runs-filter-${Date.now()}`, tokenHash: randomUUID() })
+        .returning({ id: projects.id });
+      id = project.id;
+      const at = (minute: number) => new Date(Date.UTC(2026, 6, 1, 10, minute));
+      await db.insert(testRuns).values([
+        { projectId: id, branch: 'main', commitSha: 'a', failed: 1, flaky: 0, createdAt: at(1) },
+        { projectId: id, branch: 'feat', commitSha: 'b', failed: 0, flaky: 2, createdAt: at(2) },
+        { projectId: id, branch: 'main', commitSha: 'c', failed: null, createdAt: at(3) },
+      ]);
+    });
+    afterAll(async () => {
+      await db.delete(projects).where(eq(projects.id, id));
+    });
+
+    it('returns the counts, the branches and the latest run with the runs', async () => {
+      const body = await list();
+      expect(commits(body)).toEqual(['c', 'b', 'a']);
+      expect(body.counts).toEqual({ all: 3, failed: 1, passed: 2 });
+      expect(body.branches).toEqual(['main', 'feat']);
+      expect(body.defaultBranch).toBe('main');
+      expect(body.lastRunAt).toBe('2026-07-01T10:03:00.000Z');
+    });
+
+    it('filters by outcome and by branch; the counts follow the branch only', async () => {
+      expect(commits(await list('?status=failed'))).toEqual(['a']);
+      expect(commits(await list('?status=passed'))).toEqual(['c', 'b']);
+      const main = await list('?branch=main&status=failed');
+      expect(commits(main)).toEqual(['a']);
+      expect(main.counts).toEqual({ all: 2, failed: 1, passed: 1 });
+      expect(main.branches).toEqual(['main', 'feat']);
+    });
+
+    it('pages with offset, and ignores values it cannot read', async () => {
+      expect(commits(await list('?limit=1&offset=1'))).toEqual(['b']);
+      expect(commits(await list('?offset=-5&limit=abc&status=nope'))).toEqual(['c', 'b', 'a']);
+      expect(commits(await list('?offset=99999999999999999999'))).toEqual([]);
+    });
+  });
+
   describe('GET /api/v1/projects/:id/runs/:runId', () => {
     let runDetailProjectId: string;
     let runDetailToken: string;
@@ -515,6 +567,36 @@ describeWithDb('Projects API Integration Tests', () => {
       expect(names).toContain('fails consistently');
       expect(names).toContain('flakes on retry');
       expect(body.results.length).toBe(3);
+    });
+
+    it('tells what each problem did before this run, and which tests are the slowest', async () => {
+      const ingest = async (branch: string, commit: string) => {
+        const res = await app.request(`/api/v1/reports?branch=${branch}&commit=${commit}&pipeline=2`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${runDetailToken}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify(mixedReport),
+        });
+        expect(res.status).toBe(201);
+        return (await res.json()).testRun.id as string;
+      };
+      const get = async (id: string) => {
+        const res = await app.request(`/api/v1/projects/${runDetailProjectId}/runs/${id}?status=all`);
+        expect(res.status).toBe(200);
+        return res.json();
+      };
+      const earlierOf = (body: { results: { testName: string; earlier: unknown }[] }, name: string) =>
+        body.results.find((r) => r.testName === name)?.earlier;
+
+      const second = await get(await ingest('main', 'rundetailsha124'));
+      expect(earlierOf(second, 'fails consistently')).toEqual({ runs: 1, problems: 1, failedInARow: 1 });
+      expect(earlierOf(second, 'flakes on retry')).toEqual({ runs: 1, problems: 1, failedInARow: 0 });
+      expect(earlierOf(second, 'passes reliably')).toBeNull();
+      expect(second.slowest.map((t: { testName: string }) => t.testName)).toContain('passes reliably');
+
+      // Later runs, and runs of other branches, do not count.
+      const none = { runs: 0, problems: 0, failedInARow: 0 };
+      expect(earlierOf(await get(runId), 'fails consistently')).toEqual(none);
+      expect(earlierOf(await get(await ingest('other', 'rundetailsha125')), 'fails consistently')).toEqual(none);
     });
 
     it('?status=passed returns only the passed result', async () => {

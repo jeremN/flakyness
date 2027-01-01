@@ -367,6 +367,15 @@ The dashboard follows the light or dark theme of your system.
 - The latest failure, with its stack trace
 - Run-by-run history, and the problems of each day
 
+### Runs Page
+- Every run by day, with what failed, passed on retry and passed
+- Filter by outcome and by branch
+
+### Run Detail Page
+- The failures, and which ones are new on this branch
+- The error, stack trace and output of each problem
+- The slowest tests of the run
+
 ---
 
 ## Production Deployment

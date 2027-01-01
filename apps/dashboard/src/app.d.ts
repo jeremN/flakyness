@@ -35,6 +35,18 @@ export interface TestRun {
   createdAt: string;
 }
 
+export type RunOutcome = 'failed' | 'passed';
+
+// GET /api/v1/projects/:id/runs
+export interface RunList {
+  runs: TestRun[];
+  // Follows the branch filter, not the outcome filter.
+  counts: { all: number; failed: number; passed: number };
+  branches: string[];
+  defaultBranch: string;
+  lastRunAt: string | null;
+}
+
 // Mirrors apps/api/src/services/verdict.ts.
 export type Verdict = 'healthy' | 'flaky' | 'broken' | 'failing' | 'insufficient-data';
 
@@ -153,12 +165,17 @@ export interface RunResult {
     stderr?: string;
     attachments?: { name: string; contentType: string; path?: string }[];
   } | null;
+  // What the test did before this run on the same branch. `null` unless the
+  // result is `failed` or `flaky`.
+  earlier: { runs: number; problems: number; failedInARow: number } | null;
 }
 
 export interface RunDetail {
   run: TestRun;
   results: RunResult[];
   truncated: boolean;
+  // Slowest first.
+  slowest: { testName: string; durationMs: number }[];
 }
 
 export interface TestHistory {

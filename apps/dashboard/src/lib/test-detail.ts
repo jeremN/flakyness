@@ -1,26 +1,7 @@
 import type { TestHealth, TestHistory } from '../app.d';
-import type { IconName } from './icons';
 import { shortDay } from './verdict';
 
 type Result = TestHistory['history'][number];
-
-interface ResultLook {
-  label: string;
-  icon: IconName;
-  text: string;
-  tile: string;
-}
-
-const RESULTS: Record<string, ResultLook> = {
-  failed: { label: 'Failed', icon: 'x', text: 'text-danger-text', tile: 'bg-danger-soft text-danger-text' },
-  flaky: { label: 'On retry', icon: 'rotate-cw', text: 'text-warning-text', tile: 'bg-warning-soft text-warning-text' },
-  passed: { label: 'Passed', icon: 'check', text: 'text-success-text', tile: 'bg-success-soft text-success-text' },
-};
-const SKIPPED: ResultLook = { label: 'Skipped', icon: 'minus', text: 'text-fg', tile: 'bg-subtle text-fg-muted' };
-
-export function resultLook(status: string): ResultLook {
-  return RESULTS[status] ?? SKIPPED;
-}
 
 /** The line under the outcome of one result. */
 export function resultDetail(run: Pick<Result, 'status' | 'retryCount' | 'errorMessage'>): string {

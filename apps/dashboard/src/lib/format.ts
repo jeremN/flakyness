@@ -33,13 +33,12 @@ export function runDurationMs(run: {
   return new Date(run.finishedAt).getTime() - new Date(run.startedAt).getTime();
 }
 
-export function getPassRate(run: { passed: number; totalTests: number }): number {
-  if (run.totalTests === 0) return 0;
-  return (run.passed / run.totalTests) * 100;
-}
-
-export function getPassRateClass(passRate: number): string {
-  if (passRate >= 90) return 'badge-green';
-  if (passRate >= 70) return 'badge-orange';
-  return 'badge-red';
+/** "3 min 4 s": a duration of minutes or hours, for a whole run. */
+export function formatLongDuration(ms: number | null): string {
+  if (ms === null) return '—';
+  const seconds = Math.round(ms / 1000);
+  if (seconds < 60) return `${seconds} s`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes} min ${seconds % 60} s`;
+  return `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
 }

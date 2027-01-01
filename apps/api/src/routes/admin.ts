@@ -64,6 +64,9 @@ const projectConfigPatchSchema = z
     flakeThreshold: z.number().min(0).max(1).nullable().optional(),
     windowDays: z.number().int().min(1).max(90).nullable().optional(),
     minRuns: z.number().int().min(1).max(100).nullable().optional(),
+    // Trimmed: a stray space would match no branch and silently disable the
+    // "broken" verdict.
+    defaultBranch: z.string().trim().min(1).max(255).nullable().optional(),
     // Admin-set outbound webhook for flaky-test transition notifications.
     // Same trust level as the operator's shell — no IP deny-list in v1
     // (see docs/API.md). Protocol restricted to http(s) to reject obviously
@@ -229,6 +232,7 @@ adminRouter.get('/projects', async (c) => {
       flakeThreshold: projects.flakeThreshold,
       windowDays: projects.windowDays,
       minRuns: projects.minRuns,
+      defaultBranch: projects.defaultBranch,
       webhookUrl: projects.webhookUrl,
       webhookKind: projects.webhookKind,
       retentionDays: projects.retentionDays,
@@ -279,6 +283,7 @@ adminRouter.get('/projects', async (c) => {
     flakeThreshold: p.flakeThreshold !== null ? Number(p.flakeThreshold) : null,
     windowDays: p.windowDays,
     minRuns: p.minRuns,
+    defaultBranch: p.defaultBranch,
     webhookUrl: p.webhookUrl,
     webhookKind: p.webhookKind,
     retentionDays: p.retentionDays,
@@ -511,6 +516,9 @@ adminRouter.patch(
     if ('minRuns' in data) {
       updates.minRuns = data.minRuns ?? null;
     }
+    if ('defaultBranch' in data) {
+      updates.defaultBranch = data.defaultBranch ?? null;
+    }
     if ('webhookUrl' in data) {
       updates.webhookUrl = data.webhookUrl ?? null;
     }
@@ -541,6 +549,7 @@ adminRouter.patch(
         flakeThreshold: projects.flakeThreshold,
         windowDays: projects.windowDays,
         minRuns: projects.minRuns,
+        defaultBranch: projects.defaultBranch,
         webhookUrl: projects.webhookUrl,
         webhookKind: projects.webhookKind,
         retentionDays: projects.retentionDays,

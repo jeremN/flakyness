@@ -675,6 +675,7 @@ resolved config (default `3`).
 {
   "windowDays": 14,
   "threshold": 0.05,
+  "defaultBranch": "main",
   "flakyTests": [
     {
       "testName": "user login should work",
@@ -685,7 +686,11 @@ resolved config (default `3`).
       "flakyCount": 3,
       "flakeRate": 0.15,
       "isFlaky": true,
-      "lastSeen": "2024-12-11T12:00:00.000Z"
+      "lastSeen": "2024-12-11T12:00:00.000Z",
+      "verdict": "flaky",
+      "unstableCommits": 3,
+      "totalCommits": 18,
+      "consecutiveFailures": 0
     }
   ],
   "allTests": [
@@ -698,11 +703,41 @@ resolved config (default `3`).
       "flakyCount": 3,
       "flakeRate": 0.15,
       "isFlaky": true,
-      "lastSeen": "2024-12-11T12:00:00.000Z"
+      "lastSeen": "2024-12-11T12:00:00.000Z",
+      "verdict": "flaky",
+      "unstableCommits": 3,
+      "totalCommits": 18,
+      "consecutiveFailures": 0
     }
   ]
 }
 ```
+
+
+##### Health verdict
+
+`flakeRate` counts every failure, on any branch, so a test that fails on every
+run reads as 100% flaky. `verdict` tells the two cases apart. It is a preview:
+it does not change `isFlaky`, `flaky_tests`, quarantine or notifications.
+
+The first matching row wins:
+
+| `verdict` | Meaning |
+|-----------|---------|
+| `broken` | The latest 3 or more results on the default branch all failed |
+| `flaky` | The share of unstable commits reaches `threshold`, or the test broke and recovered at least twice on the default branch. A commit is unstable when the test passed on retry, or both passed and failed on it, on any branch |
+| `failing` | The latest result on the default branch failed, but fewer than 3 in a row |
+| `insufficient-data` | The test failed, and never ran on the default branch |
+| `healthy` | None of the above |
+
+`unstableCommits` / `totalCommits` and `consecutiveFailures` (on the default
+branch) are the evidence. Skipped results are ignored. The default branch is
+the project's `defaultBranch`, else `main` (see
+[Update Project Flakiness Config](#update-project-flakiness-config)).
+
+Results are matched by test name. If separate jobs upload the same test name
+for the same commit from different environments (for example one browser per
+job), a failure in only one of them reads as instability.
 
 #### Get Flake Rate Trend
 
@@ -1308,6 +1343,7 @@ GET /api/v1/admin/projects
       "flakeThreshold": null,
       "windowDays": null,
       "minRuns": null,
+      "defaultBranch": null,
       "webhookUrl": null,
       "webhookKind": null,
       "retentionDays": null,
@@ -1434,6 +1470,7 @@ project). At least one field is required.
   "flakeThreshold": 0.1,
   "windowDays": 30,
   "minRuns": 5,
+  "defaultBranch": "develop",
   "webhookUrl": "https://example.com/hooks/flackyness",
   "webhookKind": "slack",
   "retentionDays": 60,
@@ -1450,6 +1487,7 @@ project). At least one field is required.
 | `flakeThreshold` | number \| null | `[0, 1]` | Flake-rate threshold above which a test is considered flaky. `null` resets to the default (`0.05`). |
 | `windowDays` | integer \| null | `[1, 90]` | Analysis window in days used by background flakiness reconciliation. `null` resets to the default (`14`). |
 | `minRuns` | integer \| null | `[1, 100]` | Minimum number of runs required before a test is analyzed. `null` resets to the default (`3`). |
+| `defaultBranch` | string \| null | 1–255 chars | Branch whose history decides the `broken` [health verdict](#health-verdict). `null` resets to the default (`main`). |
 | `webhookUrl` | string \| null | max 2048 chars, `http:`/`https:` only | Outbound URL notified on flaky-test transitions — see [Flaky-Test Transition Webhooks](#flaky-test-transition-webhooks) — **and** on auto-quarantine entry/exit — see [Auto-Quarantine Webhooks](#auto-quarantine-webhooks). Both share this one URL. `null` disables both. |
 | `webhookKind` | `"slack"` \| `"generic"` \| null | — | Explicit payload-format override for `webhookUrl`. `null` (default) auto-detects from the URL host (`hooks.slack.com` → Slack format, else generic). Set to `"slack"` for a self-hosted **Mattermost** URL, which accepts Slack's payload but isn't on `hooks.slack.com`. See **Channel selection** under [Flaky-Test Transition Webhooks](#flaky-test-transition-webhooks). |
 | `retentionDays` | integer \| null | `[1, 3650]` | Days of `test_runs` history to keep — see [Prune Project Data](#prune-project-data). `null` (the default) means **keep forever**; no global default exists. |
@@ -1471,6 +1509,7 @@ project). At least one field is required.
     "flakeThreshold": 0.1,
     "windowDays": 30,
     "minRuns": 5,
+    "defaultBranch": "develop",
     "webhookUrl": "https://example.com/hooks/flackyness",
     "webhookKind": "slack",
     "retentionDays": 60,

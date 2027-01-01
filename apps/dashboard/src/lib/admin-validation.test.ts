@@ -121,3 +121,18 @@ describe('buildConfigPatch', () => {
     }
   });
 });
+
+describe('defaultBranch', () => {
+  it('accepts blank and up to 255 characters', () => {
+    expect(validateConfigForm({ defaultBranch: '' }).valid).toBe(true);
+    expect(validateConfigForm({ defaultBranch: 'x'.repeat(255) }).valid).toBe(true);
+    expect(validateConfigForm({ defaultBranch: 'x'.repeat(256) }).errors.defaultBranch).toBe(
+      'must be at most 255 characters'
+    );
+  });
+
+  it('is trimmed in the patch; blank resets it', () => {
+    expect(buildConfigPatch({ defaultBranch: ' develop ' }, false).defaultBranch).toBe('develop');
+    expect(buildConfigPatch({ defaultBranch: ' ' }, false).defaultBranch).toBeNull();
+  });
+});

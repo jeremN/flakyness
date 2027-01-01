@@ -1,5 +1,6 @@
 import { eq, and, gte, sql, desc, inArray } from 'drizzle-orm';
 import { db, testResults, testRuns, flakyTests, projects } from '../db';
+import { computeVerdicts, type TestVerdict, type VerdictRow } from './verdict';
 
 export interface FlakinessConfig {
   /** Number of days to look back for analysis */
@@ -143,28 +144,22 @@ export function computeFlakiness(
   return flakiness;
 }
 
-/**
- * Analyze test results for a project and detect flaky tests.
- *
- * Runs the DB query for the time window, then delegates the pure
- * aggregation to `computeFlakiness`.
- */
-export async function analyzeFlakiness(
+/** Every result of a project within the window, newest first. */
+async function loadWindowResults(
   projectId: string,
-  config: Partial<FlakinessConfig> = {}
-): Promise<TestFlakiness[]> {
-  const { windowDays, flakeThreshold, minRuns } = { ...DEFAULT_CONFIG, ...config };
-
+  windowDays: number
+): Promise<(ResultRow & VerdictRow)[]> {
   const cutoffDate = new Date();
   cutoffDate.setDate(cutoffDate.getDate() - windowDays);
 
-  // Get all test results for this project within the time window
-  const results = await db
+  return db
     .select({
       testName: testResults.testName,
       testFile: testResults.testFile,
       status: testResults.status,
       createdAt: testResults.createdAt,
+      branch: testRuns.branch,
+      commitSha: testRuns.commitSha,
     })
     .from(testResults)
     .innerJoin(testRuns, eq(testResults.testRunId, testRuns.id))
@@ -175,8 +170,35 @@ export async function analyzeFlakiness(
       )
     )
     .orderBy(desc(testResults.createdAt));
+}
 
-  return computeFlakiness(results, { windowDays, flakeThreshold, minRuns });
+/**
+ * Analyze test results for a project and detect flaky tests.
+ *
+ * Runs the DB query for the time window, then delegates the pure
+ * aggregation to `computeFlakiness`.
+ */
+export async function analyzeFlakiness(
+  projectId: string,
+  config: Partial<FlakinessConfig> = {}
+): Promise<TestFlakiness[]> {
+  const resolved = { ...DEFAULT_CONFIG, ...config };
+  return computeFlakiness(await loadWindowResults(projectId, resolved.windowDays), resolved);
+}
+
+/**
+ * `analyzeFlakiness` plus the health verdict of each test, both computed from
+ * the same rows so the two can be compared.
+ */
+export async function analyzeWithVerdicts(
+  projectId: string,
+  config: FlakinessConfig & { defaultBranch: string }
+): Promise<(TestFlakiness & TestVerdict)[]> {
+  const results = await loadWindowResults(projectId, config.windowDays);
+  const verdicts = computeVerdicts(results, config);
+  // Both functions count the same non-skipped results, so every analyzed test
+  // has a verdict.
+  return computeFlakiness(results, config).map((test) => ({ ...test, ...verdicts.get(test.testName)! }));
 }
 
 // Postgres bind-param limit forces chunking multi-row statements; matches

@@ -795,6 +795,75 @@ describeWithDb('Projects API Integration Tests', () => {
     });
   });
 
+  describe('GET /api/v1/projects/:id/analysis — health verdict', () => {
+    it('tells a broken test from a flaky one and follows the default branch', async () => {
+      const auth = { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' };
+      const createRes = await app.request('/api/v1/admin/projects', {
+        method: 'POST',
+        headers: auth,
+        body: JSON.stringify({ name: `verdict-${randomUUID()}` }),
+      });
+      const { project, token } = await createRes.json();
+
+      try {
+        // Three commits on `develop`: "broken" fails on each, "retried" passes
+        // on retry once.
+        for (const n of [1, 2, 3]) {
+          const attempt = (status: string, retry = 0) => ({
+            workerIndex: 0, status, duration: 1, retry, startTime: `2026-07-15T10:00:0${n}.000Z`,
+          });
+          const retried = n === 2 ? [attempt('failed'), attempt('passed', 1)] : [attempt('passed')];
+          const ingest = await app.request(`/api/v1/reports?branch=develop&commit=verdict${n}&wait=true`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              config: {},
+              suites: [{
+                title: 's',
+                file: 's.spec.ts',
+                specs: [
+                  { title: 'broken', ok: false, tests: [{ results: [attempt('failed')] }] },
+                  { title: 'retried', ok: true, tests: [{ results: retried }] },
+                ],
+              }],
+            }),
+          });
+          expect(ingest.status).toBe(201);
+        }
+
+        const analyze = async () => {
+          const body = await (await app.request(`/api/v1/projects/${project.id}/analysis`)).json();
+          const byName = (suffix: string) => body.allTests.find((t: any) => t.testName.endsWith(suffix));
+          return { body, broken: byName('broken'), retried: byName('retried') };
+        };
+
+        // Default branch unset: `main` has no history, so nothing is broken.
+        const before = await analyze();
+        expect(before.body.defaultBranch).toBe('main');
+        expect(before.broken.verdict).toBe('insufficient-data');
+
+        await app.request(`/api/v1/admin/projects/${project.id}`, {
+          method: 'PATCH',
+          headers: auth,
+          body: JSON.stringify({ defaultBranch: 'develop' }),
+        });
+        const after = await analyze();
+        expect(after.body.defaultBranch).toBe('develop');
+        // The flake rate is unchanged: it still calls both tests flaky.
+        expect(after.broken).toMatchObject({
+          isFlaky: true, flakeRate: 1, verdict: 'broken',
+          consecutiveFailures: 3, unstableCommits: 0, totalCommits: 3,
+        });
+        expect(after.retried).toMatchObject({
+          isFlaky: true, verdict: 'flaky',
+          consecutiveFailures: 0, unstableCommits: 1, totalCommits: 3,
+        });
+      } finally {
+        await app.request(`/api/v1/admin/projects/${project.id}`, { method: 'DELETE', headers: auth });
+      }
+    });
+  });
+
   describe('GET /api/v1/projects/:id/analysis — flaky-subset invariant (populated)', () => {
     let subsetProjectId: string;
 

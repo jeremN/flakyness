@@ -96,6 +96,21 @@
     {/each}
 
     <div>
+      <label for="defaultBranch" class="block text-sm font-medium text-gray-700 mb-1">Default branch</label>
+      <input
+        id="defaultBranch"
+        name="defaultBranch"
+        type="text"
+        placeholder="main"
+        value={project.defaultBranch ?? ''}
+        class="w-full border border-subtle rounded-lg px-3 py-2 text-sm"
+      />
+      {#if patchErrors.defaultBranch}
+        <p class="text-xs text-red-600 mt-1">{patchErrors.defaultBranch}</p>
+      {/if}
+    </div>
+
+    <div>
       <label for="webhookUrl" class="block text-sm font-medium text-gray-700 mb-1">Webhook URL</label>
       <input
         id="webhookUrl"

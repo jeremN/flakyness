@@ -312,6 +312,12 @@ SvelteKit dashboard. Deep context: `.agent/CONTEXT.md`. API contract:
   is defined once in `services/audit-store.ts` (same project **and branch**).
   Ingest and read both go through those two modules. Don't re-derive either
   in a route.
+- **The health verdict is a preview; the flake rate still drives everything.**
+  `services/verdict.ts` separates flaky from broken and is exposed only by
+  `GET /projects/:id/analysis`. `flaky_tests`, quarantine and notifications
+  still use `computeFlakiness`, which calls an always-failing test 100% flaky
+  (pinned by a test). "Broken" is judged on `projects.default_branch`
+  (NULL = `main`).
 - **Code that runs inside an audited page must be a plain-JS string**
   (`apps/auditor/src/in-page.ts`), never a TS function passed to
   `page.evaluate`/`addInitScript`: tsx/esbuild's `keepNames` injects a

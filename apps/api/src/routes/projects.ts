@@ -2,7 +2,8 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { eq, desc, and, gte, inArray, sql } from 'drizzle-orm';
 import { db, projects, flakyTests, testRuns, testResults, auditRuns, auditResults } from '../db';
-import { getProjectStats, analyzeFlakiness, resolveProjectConfig } from '../services/flakiness';
+import { getProjectStats, analyzeWithVerdicts, resolveProjectConfig } from '../services/flakiness';
+import { DEFAULT_BRANCH } from '../services/verdict';
 import { apiRateLimit } from '../middleware/rate-limit';
 import { passwordChangeGate } from '../middleware/password-change';
 import { readAuth } from '../middleware/auth';
@@ -437,7 +438,7 @@ projectsRouter.get(
     const resolvedConfig = resolveProjectConfig(project);
 
     // Clamp/validate the window so an attacker can't force an unbounded
-    // in-memory aggregation (analyzeFlakiness loads matching rows into memory).
+    // in-memory aggregation (analyzeWithVerdicts loads matching rows into memory).
     const windowDays = Math.min(
       Math.max(
         parseInt(c.req.query('days') || String(resolvedConfig.windowDays), 10) || resolvedConfig.windowDays,
@@ -450,15 +451,18 @@ projectsRouter.get(
       ? Math.min(Math.max(rawThreshold, 0), 1)
       : resolvedConfig.flakeThreshold;
 
-    const analysis = await analyzeFlakiness(projectId, {
+    const defaultBranch = project.defaultBranch ?? DEFAULT_BRANCH;
+    const analysis = await analyzeWithVerdicts(projectId, {
       windowDays,
       flakeThreshold: threshold,
       minRuns: resolvedConfig.minRuns,
+      defaultBranch,
     });
 
     return c.json({
       windowDays,
       threshold,
+      defaultBranch,
       flakyTests: analysis.filter((t) => t.isFlaky),
       allTests: analysis,
     });

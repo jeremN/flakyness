@@ -29,7 +29,7 @@ describe('analysis/+page', () => {
 
   it('shows "No tests found." when allTests is empty', async () => {
     render(Page, { props: { data: { ...base, currentProject: project, analysis: {
-      allTests: [], flakyTests: [], threshold: 0.05, windowDays: 14 } } } });
+      allTests: [], flakyTests: [], threshold: 0.05, windowDays: 14, defaultBranch: 'main' } } } });
     await expect.element(page.getByText('No tests found.')).toBeInTheDocument();
   });
 
@@ -38,15 +38,21 @@ describe('analysis/+page', () => {
       testName: name, testFile: `${name}.spec.ts`, totalRuns: 5, passCount: 4,
       failCount: 1, flakyCount: isFlaky ? 1 : 0, flakeRate: isFlaky ? 0.2 : 0,
       isFlaky, lastSeen: '2026-03-15T10:00:00Z',
+      verdict: isFlaky ? ('broken' as const) : ('healthy' as const),
+      unstableCommits: 0, totalCommits: 5, consecutiveFailures: isFlaky ? 3 : 0,
     });
     render(Page, { props: { data: { ...base, currentProject: project, analysis: {
       allTests: [row('a', true), row('b', false)], flakyTests: [row('a', true)],
-      threshold: 0.05, windowDays: 14 } } } });
+      threshold: 0.05, windowDays: 14, defaultBranch: 'main' } } } });
     // `exact: true` avoids strict-mode ambiguity: without it, `getByText('a')` substring-matches
     // unrelated page text (e.g. "Analysis", "Analyze"), and `getByText('Flaky')` also matches the
     // "Flaky" column header — the badge (row 1, after the header at row 0) is the isFlaky marker.
     await expect.element(page.getByText('a', { exact: true })).toBeInTheDocument();
     await expect.element(page.getByText('b', { exact: true })).toBeInTheDocument();
     await expect.element(page.getByText('Flaky', { exact: true }).nth(1)).toBeInTheDocument();
+    // The verdict sits next to the flake rate and can disagree with it.
+    await expect.element(page.getByText('Broken', { exact: true })).toBeInTheDocument();
+    await expect.element(page.getByText('Last 3 results on main failed')).toBeInTheDocument();
+    await expect.element(page.getByText(/1 Broken · 1 Healthy/)).toBeInTheDocument();
   });
 });

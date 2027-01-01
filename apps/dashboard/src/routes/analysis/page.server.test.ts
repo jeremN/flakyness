@@ -13,6 +13,7 @@ const project: Project = { id: 'p1', name: 'Project A', createdAt: '2024-01-01',
 const analysis: AnalysisResponse = {
   windowDays: 30,
   threshold: 0.1,
+  defaultBranch: 'main',
   flakyTests: [],
   allTests: [
     {
@@ -25,6 +26,10 @@ const analysis: AnalysisResponse = {
       flakeRate: 0.2,
       isFlaky: true,
       lastSeen: '2024-01-02',
+      verdict: 'flaky',
+      unstableCommits: 2,
+      totalCommits: 10,
+      consecutiveFailures: 0,
     },
   ],
 };

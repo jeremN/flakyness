@@ -52,7 +52,20 @@ updates:
       - dependency-name: "typescript"
         update-types: ["version-update:semver-major"]
     # Batch low-risk updates into a few PRs instead of one-per-package.
+    # A dependency joins the FIRST group that matches it, so `playwright` must
+    # stay first.
     groups:
+      # `playwright` is a production dependency (apps/auditor) and
+      # `@playwright/test` a dev one (apps/dashboard). The two type-based
+      # groups below would bump them in separate PRs, and each half fails CI:
+      # two playwright-core versions break the auditor's types and leave the
+      # E2E suite without its matching browser (PRs #232 and #233). No
+      # `update-types` here, so majors stay together too.
+      playwright:
+        patterns:
+          - "playwright"
+          - "@playwright/test"
+          - "@axe-core/playwright"
       dev-dependencies:
         dependency-type: "development"
         update-types:

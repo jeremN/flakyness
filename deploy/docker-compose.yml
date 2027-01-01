@@ -57,6 +57,7 @@ services:
       ADMIN_TOKEN: ${ADMIN_TOKEN:?ADMIN_TOKEN is required}
       READ_TOKEN: ${READ_TOKEN:?READ_TOKEN is required}
       METRICS_TOKEN: ${METRICS_TOKEN:-}
+      AUTO_PRUNE: ${AUTO_PRUNE:-}
       # The dashboard's fixed address below, never the whole subnet.
       TRUSTED_PROXY_IPS: ${TRUSTED_PROXY_IPS:-172.28.0.10}
     ports:

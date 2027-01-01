@@ -15,6 +15,9 @@ is a composite action that:
    the quarantine list, and comments on the pull request with the result —
    updating its own previous comment rather than adding a new one on every push.
 
+If the API is asleep or restarting, the action waits up to about two minutes
+for it to answer before uploading. It sends the report once, never twice.
+
 It never fails your build and it never skips or retries a test. See
 [Guarantees](#guarantees) for why that is non-negotiable.
 

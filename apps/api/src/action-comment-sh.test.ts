@@ -372,6 +372,34 @@ describe('comment.sh', () => {
     });
   });
 
+  describe('a sleeping API is woken before the upload', () => {
+    it('retries /health, then sends the report once with no retry', () => {
+      const dir = newTempDir('flackyness-comment-work-');
+      const reportPath = writeReportFile(dir, 'report.json', SAMPLE_REPORT_JSON);
+      const curlLog = path.join(dir, 'curl.log');
+
+      runCommentSh({
+        FLACKYNESS_API_URL: 'https://mock.example',
+        FLACKYNESS_TOKEN: 't',
+        FLACKYNESS_PROJECT_ID: 'p',
+        FLACKYNESS_REPORT_PATH: reportPath,
+        FLACKYNESS_COMMENT: 'false',
+        MOCK_CURL_LOG: curlLog,
+      });
+
+      const calls = readFileSync(curlLog, 'utf8').split('\n').filter(Boolean);
+      expect(calls[0]).toContain('[https://mock.example/health]');
+      expect(calls[0]).toContain('[--retry]');
+      // curl fails to truncate /dev/null before a retry, which ends the retries.
+      expect(calls[0]).not.toContain('[-o]');
+
+      const uploads = calls.filter((line) => line.includes('/api/v1/reports'));
+      expect(uploads).toHaveLength(1);
+      // The server has no duplicate check: a retried upload is a second run.
+      expect(uploads[0]).not.toContain('--retry');
+    });
+  });
+
   describe('case 5: comment=false is upload-only, gh is never invoked', () => {
     it('exits 0, logs upload-only mode, and never calls gh', () => {
       const dir = newTempDir('flackyness-comment-work-');

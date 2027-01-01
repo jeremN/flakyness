@@ -64,10 +64,22 @@ if [ -n "$PIPELINE" ]; then
   upload_url="${upload_url}&pipeline=$(enc "$PIPELINE")"
 fi
 
+# Wake the API first. A host that puts idle services to sleep can answer the
+# first request with a 502. The upload itself is never retried: the server may
+# have stored the report before the error, and a second copy would count as a
+# second run. No `-f`: any answer but a transient error means it is awake.
+# Discard the body with a redirect: on a retry, curl tries to truncate its
+# `-o` file, which fails on /dev/null (exit 23) and ends the retries.
+if ! curl -sS --max-time 30 \
+  --retry 30 --retry-delay 3 --retry-max-time 90 --retry-all-errors \
+  "${API_URL%/}/health" >/dev/null 2>&1; then
+  info "the API did not answer /health — trying the upload anyway."
+fi
+
 upload_body_file="$(mktemp)"
 # The token is passed via a header built from an env var, never interpolated
 # into a logged string, and `set -x` is never used in this script.
-upload_status=$(curl -sS -o "$upload_body_file" -w '%{http_code}' \
+upload_status=$(curl -sS -o "$upload_body_file" -w '%{http_code}' --max-time 120 \
   -X POST "$upload_url" \
   -H "Authorization: Bearer ${TOKEN}" \
   -H 'Content-Type: application/json' \

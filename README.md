@@ -160,6 +160,10 @@ e2e-tests:
     - npx playwright test --reporter=json --output-file=results.json
   after_script:
     - |
+      # Wake the API first: a sleeping host can answer 502. Retry this
+      # request, never the upload, which could be counted twice.
+      curl -sS --max-time 30 --retry 30 --retry-delay 3 \
+        --retry-max-time 90 --retry-all-errors "$FLACKYNESS_API/health" > /dev/null || true
       curl -X POST "$FLACKYNESS_API/api/v1/reports?branch=$CI_COMMIT_REF_NAME&commit=$CI_COMMIT_SHA&pipeline=$CI_PIPELINE_ID" \
         -H "Authorization: Bearer $FLACKYNESS_TOKEN" \
         -H "Content-Type: application/json" \

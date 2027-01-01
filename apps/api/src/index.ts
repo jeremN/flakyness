@@ -17,6 +17,7 @@ import { renderMetrics } from './metrics';
 
 // Routes
 import reports from './routes/reports';
+import { VERSION } from './version';
 import auditsRouter from './routes/audits';
 import projectsRouter from './routes/projects';
 import testsRouter from './routes/tests';
@@ -115,7 +116,7 @@ app.use('*', sessionAuth());
 app.get('/api/v1', apiRateLimit, passwordChangeGate(), (c) => {
   return c.json({
     name: 'Flackyness API',
-    version: '0.0.1',
+    version: VERSION,
   });
 });
 

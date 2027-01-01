@@ -329,6 +329,8 @@ jobs:
           context: .
           file: ./apps/api/Dockerfile
           push: false
+          load: true
+          tags: ghcr.io/jeremn/flakyness/api:ci
           cache-from: type=gha,scope=api
           cache-to: type=gha,mode=max,scope=api
 
@@ -338,5 +340,10 @@ jobs:
           context: .
           file: ./apps/dashboard/Dockerfile
           push: false
+          load: true
+          tags: ghcr.io/jeremn/flakyness/dashboard:ci
           cache-from: type=gha,scope=dashboard
           cache-to: type=gha,mode=max,scope=dashboard
+
+      - name: Install from the built images
+        run: scripts/smoke-release.sh ci

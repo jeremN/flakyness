@@ -24,8 +24,8 @@ This guide walks you through setting up Flackyness and connecting your first pro
 ### 1. Clone and Install
 
 ```bash
-git clone https://github.com/yourusername/flackyness.git
-cd flackyness
+git clone https://github.com/jeremN/flakyness.git
+cd flakyness
 pnpm install
 ```
 
@@ -358,12 +358,61 @@ Open http://localhost:5173 (or your production URL) to see:
 
 ## Production Deployment
 
-### Option 1: Docker Compose (Recommended)
+### Option 1: Published images (Recommended)
+
+Needs Docker with Compose, on an `amd64` server. No clone, no build:
+
+```bash
+mkdir flackyness && cd flackyness
+version=0.1.0
+curl -fsSLO "https://raw.githubusercontent.com/jeremN/flakyness/v$version/deploy/docker-compose.yml"
+
+cat > .env << EOF
+FLACKYNESS_VERSION=$version
+DB_PASSWORD=$(openssl rand -hex 32)
+ADMIN_TOKEN=$(openssl rand -hex 32)
+READ_TOKEN=$(openssl rand -hex 32)
+# The URL people open in their browser. To try it on your own machine, use
+# http://localhost:3000 and COOKIE_SECURE=false.
+ORIGIN=https://your-domain.com
+COOKIE_SECURE=true
+EOF
+chmod 600 .env
+
+docker compose up -d
+```
+
+Migrations run by themselves before the API starts. Next, create your first
+user, see [Create Your First User Account](#create-your-first-user-account):
+nobody can sign in until then.
+
+**Upgrade.** Read the [changelog](../CHANGELOG.md), make a backup, download
+the new version's `docker-compose.yml`, set `FLACKYNESS_VERSION` in `.env`,
+then run `docker compose up -d`. Going back to an older version needs the
+backup: migrations only go forward.
+
+**Backup and restore.** All data is in Postgres:
+
+```bash
+# Backup
+docker compose exec -T postgres pg_dump -U postgres -Fc flackyness > flackyness.dump
+
+# Restore
+docker compose stop api dashboard
+docker compose exec -T postgres pg_restore -U postgres -d flackyness --clean --if-exists < flackyness.dump
+docker compose up -d
+```
+
+The notes after Option 2 and the [Reverse Proxy](#reverse-proxy-nginx) section
+apply here too, without `--profile production`. To keep the API port private
+to the host, set `API_PUBLISH=127.0.0.1:8080`.
+
+### Option 2: Docker Compose from a clone
 
 ```bash
 # Clone on your server
-git clone https://github.com/yourusername/flackyness.git
-cd flackyness
+git clone https://github.com/jeremN/flakyness.git
+cd flakyness
 
 # Create production .env
 cat > .env << EOF
@@ -463,14 +512,16 @@ docker compose exec api node apps/api/dist/migrate.js
 > rather than refusing to start, since that is still correct for a genuinely
 > network-isolated deployment.
 
-### Option 2: Kubernetes / Cloud Run
+### Option 3: Kubernetes / Cloud Run
 
-Build the Docker images and deploy to your container platform:
+Use the published images, `ghcr.io/jeremn/flakyness/api` and
+`ghcr.io/jeremn/flakyness/dashboard`, or build your own from the repository
+root:
 
 ```bash
 # Build images
-docker build -t flackyness-api ./apps/api
-docker build -t flackyness-dashboard ./apps/dashboard
+docker build -t your-registry/flackyness-api -f apps/api/Dockerfile .
+docker build -t your-registry/flackyness-dashboard -f apps/dashboard/Dockerfile .
 
 # Push to your registry
 docker push your-registry/flackyness-api
@@ -570,4 +621,4 @@ connection's own address, so a client cannot choose its bucket.
 ## Need Help?
 
 - 📖 [Full API Documentation](docs/API.md)
-- 🐛 [Report an Issue](https://github.com/yourusername/flackyness/issues)
+- 🐛 [Report an Issue](https://github.com/jeremN/flakyness/issues)

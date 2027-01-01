@@ -1,6 +1,6 @@
 # GitHub Action: Flackyness Report
 
-`jeremN/flackyness@v1` (once tagged — see [Tagging a release](#tagging-a-release))
+`jeremN/flakyness@v1` (once tagged — see [Tagging a release](#tagging-a-release))
 is a composite action that:
 
 1. Uploads a Playwright JSON or JUnit XML report to your self-hosted Flackyness
@@ -41,7 +41,7 @@ jobs:
         run: npx playwright test --reporter=json --output-file=playwright-report/report.json
         continue-on-error: true   # let the Flackyness step run even on failure
       - name: Report to Flackyness
-        uses: jeremN/flackyness@v1
+        uses: jeremN/flakyness@v1
         with:
           api-url: https://flackyness.example.com
           token: ${{ secrets.FLACKYNESS_TOKEN }}
@@ -134,8 +134,20 @@ access.
 
 ## Tagging a release
 
-`uses: jeremN/flackyness@v1` requires a `v1` tag (or branch) to exist on this
-repository; until then, consumers should pin `uses: jeremN/flackyness@<commit-sha>`
+Images and the action use different tags. `v0.1.0` publishes the Docker
+images (`docker-publish.yml`); `v1` only marks the action and publishes
+nothing. To release version X.Y.Z:
+
+1. Set `version` to X.Y.Z in `package.json`, `apps/api/package.json` and
+   `apps/dashboard/package.json`, and complete `CHANGELOG.md`. The publish
+   workflow stops if the tag and these files disagree.
+2. Once that is merged and green, tag the commit on `main` `vX.Y.Z` and push
+   the tag.
+3. First release only: GitHub creates container packages as private. Make
+   both public in their package settings, or nobody else can pull them.
+
+`uses: jeremN/flakyness@v1` requires a `v1` tag (or branch) to exist on this
+repository; until then, consumers should pin `uses: jeremN/flakyness@<commit-sha>`
 instead. Publishing to the GitHub Marketplace additionally requires an
 `action.yml` `branding:` block, deliberately not added yet — that's a
 separate follow-up, not a prerequisite for using the action directly via a

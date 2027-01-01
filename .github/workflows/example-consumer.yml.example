@@ -40,7 +40,7 @@ jobs:
         run: npx playwright test --reporter=json --output-file=playwright-report/report.json
 
       - name: Report to Flackyness
-        uses: jeremN/flackyness@v1
+        uses: jeremN/flakyness@v1
         with:
           api-url: https://flackyness.example.com
           # Project token: Settings → Secrets and variables → Actions → New

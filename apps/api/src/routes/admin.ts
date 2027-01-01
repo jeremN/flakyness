@@ -10,6 +10,7 @@ import { passwordChangeGate } from '../middleware/password-change';
 import { logger } from '../middleware/logger';
 import { resolveProjectConfig } from '../services/flakiness';
 import { globToRegExp } from '../services/rules';
+import { VERSION } from '../version';
 import { getAccess, loadScopedProject, uuidSchema } from '../middleware/access';
 import {
   canAdministerTeams,
@@ -986,7 +987,7 @@ adminRouter.get('/health', async (c) => {
       testResults: resultCount?.count || 0,
       flakyTests: flakyCount?.count || 0,
     },
-    version: '0.0.1',
+    version: VERSION,
   });
 });
 

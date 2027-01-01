@@ -102,6 +102,55 @@ const shapes = {
   menu: { paths: ['M4 5h16', 'M4 12h16', 'M4 19h16'] },
   'chevrons-up-down': { paths: ['m7 15 5 5 5-5', 'm7 9 5-5 5 5'] },
   'chevron-right': { paths: ['m9 18 6-6-6-6'] },
+  plus: { paths: ['M5 12h14', 'M12 5v14'] },
+  'key-round': {
+    paths: [
+      'M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z',
+      circle(16.5, 7.5, 0.5),
+    ],
+  },
+  'trash-2': {
+    paths: [
+      'M10 11v6',
+      'M14 11v6',
+      'M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6',
+      'M3 6h18',
+      'M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2',
+    ],
+  },
+  'shield-check': {
+    paths: [
+      'M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z',
+      'm9 12 2 2 4-4',
+    ],
+  },
+  pencil: {
+    paths: [
+      'M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z',
+      'm15 5 4 4',
+    ],
+  },
+  ellipsis: { paths: [circle(12, 12, 1), circle(19, 12, 1), circle(5, 12, 1)] },
+  'grip-vertical': {
+    paths: [
+      circle(9, 12, 1),
+      circle(9, 5, 1),
+      circle(9, 19, 1),
+      circle(15, 12, 1),
+      circle(15, 5, 1),
+      circle(15, 19, 1),
+    ],
+  },
+  'corner-down-right': { paths: ['m15 10 5 5-5 5', 'M4 4v7a4 4 0 0 0 4 4h12'] },
+  'arrow-up': { paths: ['m5 12 7-7 7 7', 'M12 19V5'] },
+  'arrow-down': { paths: ['M12 5v14', 'm19 12-7 7-7-7'] },
+  'search-x': { paths: ['m13.5 8.5-5 5', 'm8.5 8.5 5 5', circle(11, 11, 8), 'm21 21-4.3-4.3'] },
+  lock: {
+    paths: [
+      'M5 10h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z',
+      'M7 10V7a5 5 0 0 1 10 0v3',
+    ],
+  },
 } satisfies Record<string, IconShape>;
 
 export type IconName = keyof typeof shapes;

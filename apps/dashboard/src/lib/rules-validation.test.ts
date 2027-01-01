@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { validateRuleForm, buildRulePayload } from './rules-validation';
 
 function raw(o: Record<string, string> = {}): Record<string, string> {
-  return { action: 'quarantine', conditionType: 'flake_rate', flakeThreshold: '0.3', ...o };
+  return { action: 'quarantine', conditionType: 'flake_rate', flakeThreshold: '30', ...o };
 }
 
 describe('validateRuleForm', () => {
@@ -29,19 +29,19 @@ describe('validateRuleForm', () => {
   it('rejects an exempt rule that carries a condition', () => {
     const r = validateRuleForm({ action: 'exempt', conditionType: 'flake_rate' });
     expect(r.valid).toBe(false);
-    expect(r.errors.action).toBe('exempt rules take no condition');
+    expect(r.errors.action).toBe('a rule that never mutes takes no condition');
   });
 
   it('rejects an exempt rule that carries a threshold value', () => {
     const r = validateRuleForm({ action: 'exempt', flakeThreshold: '0.5' });
     expect(r.valid).toBe(false);
-    expect(r.errors.action).toBe('exempt rules take no condition');
+    expect(r.errors.action).toBe('a rule that never mutes takes no condition');
   });
 
   it('rejects a quarantine rule with no condition type', () => {
     const r = validateRuleForm({ action: 'quarantine', conditionType: '' });
     expect(r.valid).toBe(false);
-    expect(r.errors.conditionType).toBe('quarantine rules need a condition');
+    expect(r.errors.conditionType).toBe('choose when to mute');
   });
 
   it('rejects an unknown condition type', () => {
@@ -53,17 +53,17 @@ describe('validateRuleForm', () => {
   it('rejects flake_rate with no threshold', () => {
     const r = validateRuleForm({ action: 'quarantine', conditionType: 'flake_rate', flakeThreshold: '' });
     expect(r.valid).toBe(false);
-    expect(r.errors.flakeThreshold).toBe('flake_rate needs a threshold');
+    expect(r.errors.flakeThreshold).toBe('enter a percentage');
   });
 
   it('rejects consecutive with no failure count', () => {
     const r = validateRuleForm({ action: 'quarantine', conditionType: 'consecutive', consecutiveFailures: '' });
     expect(r.valid).toBe(false);
-    expect(r.errors.consecutiveFailures).toBe('consecutive needs a failure count');
+    expect(r.errors.consecutiveFailures).toBe('enter a number of failures');
   });
 
   it('rejects an out-of-bounds threshold', () => {
-    const r = validateRuleForm(raw({ flakeThreshold: '2' }));
+    const r = validateRuleForm(raw({ flakeThreshold: '101' }));
     expect(r.valid).toBe(false);
     expect(r.errors.flakeThreshold).toBeTruthy();
   });
@@ -117,7 +117,7 @@ describe('validateRuleForm', () => {
   });
 
   it('accepts flakeThreshold at exactly the maximum', () => {
-    const r = validateRuleForm(raw({ flakeThreshold: '1' }));
+    const r = validateRuleForm(raw({ flakeThreshold: '100' }));
     expect(r.valid).toBe(true);
   });
 

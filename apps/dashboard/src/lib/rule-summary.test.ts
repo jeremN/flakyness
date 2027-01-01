@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { describeRule } from './rule-summary';
+import { describeEffect, describeRule } from './rule-summary';
 import type { QuarantineRule } from '../app.d';
 
 function rule(overrides: Partial<QuarantineRule> = {}): QuarantineRule {
@@ -12,66 +12,30 @@ function rule(overrides: Partial<QuarantineRule> = {}): QuarantineRule {
   };
 }
 
+const exempt = { action: 'exempt', conditionType: null, flakeThreshold: null, minRuns: null, windowDays: null } as const;
+const inARow = { conditionType: 'consecutive', flakeThreshold: null, minRuns: null } as const;
+
 describe('describeRule', () => {
-  it('formats a full flake_rate rule with a branch selector', () => {
-    expect(describeRule(rule({ selectorBranch: 'main' }))).toBe(
-      'main · flake ≥ 0.30 over ≥ 5 runs / 14d'
-    );
-  });
+  it.each<[string, Partial<QuarantineRule>]>([
+    ['Any test, from 30% of problem runs over 5 runs in 14 days', {}],
+    ['Any test, from 7.5% of problem runs over 1 run in 1 day', { flakeThreshold: 0.075, minRuns: 1, windowDays: 1 }],
+    ['Any test, from 30% of problem runs', { minRuns: null, windowDays: null }],
+    ['Tests on branch main, from 30% of problem runs', { selectorBranch: 'main', minRuns: null, windowDays: null }],
+    [
+      'Tests in e2e/*, tagged smoke, on branch main, after 3 failures in a row over 7 days',
+      { ...inARow, selectorFile: 'e2e/*', selectorTag: 'smoke', selectorBranch: 'main', consecutiveFailures: 3, windowDays: 7 },
+    ],
+    ['Any test, after 1 failure', { ...inARow, consecutiveFailures: 1, windowDays: null }],
+    ['Tests in e2e/checkout/*', { ...exempt, selectorFile: 'e2e/checkout/*' }],
+    ['Any test', exempt],
+    ['Any test, without a condition', { conditionType: null, flakeThreshold: null }],
+  ])('%s', (text, overrides) => expect(describeRule(rule(overrides))).toBe(text));
+});
 
-  it('formats a consecutive rule', () => {
-    expect(
-      describeRule(rule({ conditionType: 'consecutive', flakeThreshold: null, minRuns: null, consecutiveFailures: 5, selectorFile: '*e2e*' }))
-    ).toBe('*e2e* · 5 consecutive fails / 14d');
-  });
-
-  it('formats an exempt rule with a selector', () => {
-    expect(
-      describeRule(rule({ action: 'exempt', conditionType: null, flakeThreshold: null, minRuns: null, windowDays: null, selectorFile: 'release/*' }))
-    ).toBe('exempt · release/*');
-  });
-
-  it('formats an exempt rule with no selectors as "all tests"', () => {
-    expect(
-      describeRule(rule({ action: 'exempt', conditionType: null, flakeThreshold: null, minRuns: null, windowDays: null }))
-    ).toBe('exempt · all tests');
-  });
-
-  it('omits the scope prefix when a quarantine rule has no selectors', () => {
-    expect(describeRule(rule())).toBe('flake ≥ 0.30 over ≥ 5 runs / 14d');
-  });
-
-  it('joins multiple selectors and prefixes a tag with #', () => {
-    expect(
-      describeRule(rule({ selectorBranch: 'main', selectorFile: 'a.spec.ts', selectorTag: 'smoke' }))
-    ).toBe('main a.spec.ts #smoke · flake ≥ 0.30 over ≥ 5 runs / 14d');
-  });
-
-  it('drops the runs/window clauses when those fields are null', () => {
-    expect(describeRule(rule({ minRuns: null, windowDays: null }))).toBe('flake ≥ 0.30');
-  });
-
-  it('falls back to "?" when flakeThreshold is null on a flake_rate rule', () => {
-    expect(describeRule(rule({ flakeThreshold: null, minRuns: 5, windowDays: 14 }))).toBe(
-      'flake ≥ ? over ≥ 5 runs / 14d'
-    );
-  });
-
-  it('falls back to "?" when consecutiveFailures is null on a consecutive rule', () => {
-    expect(
-      describeRule(rule({ conditionType: 'consecutive', flakeThreshold: null, minRuns: null, consecutiveFailures: null, windowDays: 14 }))
-    ).toBe('? consecutive fails / 14d');
-  });
-
-  it('returns "no condition" for a quarantine rule with null conditionType', () => {
-    expect(
-      describeRule(rule({ conditionType: null, flakeThreshold: null, minRuns: null, windowDays: null }))
-    ).toBe('no condition');
-  });
-
-  it('omits the window suffix when windowDays is null on a consecutive rule', () => {
-    expect(
-      describeRule(rule({ conditionType: 'consecutive', flakeThreshold: null, minRuns: null, consecutiveFailures: 5, windowDays: null }))
-    ).toBe('5 consecutive fails');
+describe('describeEffect', () => {
+  it('uses the duration of the rule, then the one of the project', () => {
+    expect(describeEffect(rule({ ttlDays: 1 }), 7)).toBe('Mute for 1 day');
+    expect(describeEffect(rule(), 7)).toBe('Mute for 7 days');
+    expect(describeEffect(rule(exempt), 7)).toBe('Never mute');
   });
 });

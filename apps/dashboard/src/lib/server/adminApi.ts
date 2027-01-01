@@ -77,7 +77,7 @@ export function createAdminApi(sessionToken: string | null, clientIp: string | n
   return {
     listProjects: () => adminFetch<{ projects: AdminProject[] }>('/api/v1/admin/projects'),
 
-    createProject: (body: { name: string; gitlabProjectId?: string }) =>
+    createProject: (body: { name: string; gitlabProjectId?: string; teamId?: string }) =>
       adminFetch<CreateProjectResult>('/api/v1/admin/projects', { method: 'POST', body }),
 
     patchProject: (id: string, body: Record<string, number | string | boolean | null>) =>

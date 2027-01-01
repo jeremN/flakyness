@@ -172,10 +172,10 @@ async function seedAuthenticatedUser(adminToken: string): Promise<void> {
     // for the exact path surfaces a broken forced-reset redirect here, with a
     // clear error, instead of timing out generically on the next step.
     await page.waitForURL((url) => url.pathname === '/change-password');
-    await page.getByLabel('Current password', { exact: true }).fill(temporaryPassword);
+    await page.getByLabel('Temporary password', { exact: true }).fill(temporaryPassword);
     await page.getByLabel('New password', { exact: true }).fill(NEW_PASSWORD);
-    await page.getByLabel('Confirm new password', { exact: true }).fill(NEW_PASSWORD);
-    await page.getByRole('button', { name: 'Change password' }).click();
+    await page.getByLabel('New password, again', { exact: true }).fill(NEW_PASSWORD);
+    await page.getByRole('button', { name: 'Save and continue' }).click();
 
     // The re-issued-cookie property from Task 5: a broken re-issue would
     // strand this on /change-password (or bounce back to /login) instead of

@@ -7,19 +7,45 @@ export interface NumericFieldSpec {
   min: number;
   max: number;
   integer: boolean;
+  /** Typed as a percentage, stored as a share between 0 and 1. */
+  percent?: boolean;
 }
 
 // Keyed by the exact PATCH field names. Empty string ⇒ "reset to default"
 // (null) ⇒ always valid here; a present value must satisfy the spec.
 export const CONFIG_FIELD_SPECS: Record<string, NumericFieldSpec> = {
-  flakeThreshold: { min: 0, max: 1, integer: false },
+  flakeThreshold: { min: 0, max: 100, integer: false, percent: true },
   windowDays: { min: 1, max: 90, integer: true },
   minRuns: { min: 1, max: 100, integer: true },
   retentionDays: { min: 1, max: 3650, integer: true },
-  quarantineThreshold: { min: 0, max: 1, integer: false },
+  quarantineThreshold: { min: 0, max: 100, integer: false, percent: true },
   quarantineMinRuns: { min: 1, max: 100, integer: true },
   quarantineTtlDays: { min: 1, max: 365, integer: true },
 };
+
+/**
+ * What an empty field means, in the unit of the form: `DEFAULT_CONFIG` and
+ * `DEFAULT_QUARANTINE` in the API (services/flakiness.ts, quarantine.ts).
+ * An empty `quarantineMinRuns` uses the project's own `minRuns`.
+ */
+export const CONFIG_DEFAULTS = {
+  flakeThreshold: 5,
+  windowDays: 14,
+  minRuns: 3,
+  quarantineThreshold: 20,
+  quarantineTtlDays: 7,
+} as const;
+
+/** 0.075 is typed and shown as 7.5. */
+export function toPercent(share: number): number {
+  return Number((share * 100).toFixed(2));
+}
+
+/** The number to store for a field, or `null` when it is empty. */
+export function parseField(raw: string, spec: NumericFieldSpec): number | null {
+  if (raw.trim() === '') return null;
+  return spec.percent ? Number((Number(raw) / 100).toFixed(4)) : Number(raw);
+}
 
 export function validateNumericField(raw: string, spec: NumericFieldSpec): string | null {
   if (raw.trim() === '') return null;
@@ -80,7 +106,7 @@ export function validateConfigForm(input: Record<string, string>): ValidationRes
     const rd = Number(rdRaw);
     const wd = Number(wdRaw);
     if (Number.isFinite(rd) && Number.isFinite(wd) && rd < wd) {
-      errors.retentionDays = 'must be at least the flake window (windowDays)';
+      errors.retentionDays = 'must be at least the detection period';
     }
   }
 
@@ -95,9 +121,8 @@ export function buildConfigPatch(
   autoQuarantineEnabled: boolean
 ): Record<string, number | string | boolean | null> {
   const patch: Record<string, number | string | boolean | null> = {};
-  for (const field of Object.keys(CONFIG_FIELD_SPECS)) {
-    const v = (raw[field] ?? '').trim();
-    patch[field] = v === '' ? null : Number(v);
+  for (const [field, spec] of Object.entries(CONFIG_FIELD_SPECS)) {
+    patch[field] = parseField(raw[field] ?? '', spec);
   }
   const urlV = (raw.webhookUrl ?? '').trim();
   patch.webhookUrl = urlV === '' ? null : urlV;

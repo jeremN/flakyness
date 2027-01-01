@@ -20,6 +20,7 @@ import { createAdminApi, AdminApiError, NotAuthenticatedError } from '#lib/serve
 import { load, actions } from './+page.server';
 
 const mockedListRules = vi.fn();
+const mockedListProjects = vi.fn();
 const mockedCreate = vi.fn();
 const mockedPatch = vi.fn();
 const mockedDelete = vi.fn();
@@ -27,6 +28,7 @@ const mockedReorder = vi.fn();
 
 vi.mocked(createAdminApi).mockReturnValue({
   listRules: mockedListRules,
+  listProjects: mockedListProjects,
   createRule: mockedCreate,
   patchRule: mockedPatch,
   deleteRule: mockedDelete,
@@ -34,6 +36,7 @@ vi.mocked(createAdminApi).mockReturnValue({
 } as unknown as ReturnType<typeof createAdminApi>);
 
 const project = { id: 'p1', name: 'Proj', stats: { totalRuns: 0, activeFlakyTests: 0 } } as any;
+const settings = { id: 'p1', autoQuarantineEnabled: true, quarantineThreshold: 0.3, quarantineTtlDays: null };
 const ruleRow = (id: string, position: number) => ({ id, position }) as any;
 
 function formEvent(
@@ -67,6 +70,7 @@ function loadEvent(
 
 beforeEach(() => {
   mockedListRules.mockReset();
+  mockedListProjects.mockReset().mockResolvedValue({ projects: [settings] });
   mockedCreate.mockReset();
   mockedPatch.mockReset();
   mockedDelete.mockReset();
@@ -83,7 +87,20 @@ describe('rules load', () => {
   it('returns the project (from the parent public list) and its rules', async () => {
     mockedListRules.mockResolvedValue({ rules: [ruleRow('r1', 0)] });
     const result = await load(loadEvent('p1', parentWith([project])));
-    expect(result).toEqual({ project, rules: [ruleRow('r1', 0)] });
+    expect(result).toEqual({
+      project,
+      rules: [ruleRow('r1', 0)],
+      fallback: { enabled: true, percent: 30, days: 7 },
+    });
+  });
+
+  it('falls back to the default threshold of an unset project', async () => {
+    mockedListRules.mockResolvedValue({ rules: [] });
+    mockedListProjects.mockResolvedValue({
+      projects: [{ id: 'p1', autoQuarantineEnabled: false, quarantineThreshold: null, quarantineTtlDays: 3 }],
+    });
+    const result = (await load(loadEvent('p1', parentWith([project])))) as any;
+    expect(result.fallback).toEqual({ enabled: false, percent: 20, days: 3 });
   });
 
   it('maps NotAuthenticatedError to a 403 fail', async () => {
@@ -135,7 +152,7 @@ describe('create action', () => {
   it('builds the payload and creates on valid input', async () => {
     mockedCreate.mockResolvedValue({ rule: {} as any });
     const result = (await actions.create(
-      formEvent({ action: 'quarantine', conditionType: 'flake_rate', flakeThreshold: '0.3', selectorBranch: 'main', enabled: 'on' })
+      formEvent({ action: 'quarantine', conditionType: 'flake_rate', flakeThreshold: '30', selectorBranch: 'main', enabled: 'on' })
     )) as any;
     expect(mockedCreate).toHaveBeenCalledWith('p1', expect.objectContaining({
       action: 'quarantine', conditionType: 'flake_rate', flakeThreshold: 0.3, selectorBranch: 'main', enabled: true,
@@ -146,7 +163,7 @@ describe('create action', () => {
   it('forwards an API 400 as a fail with the API message', async () => {
     mockedCreate.mockRejectedValue(new AdminApiError(400, 'flake_rate needs flakeThreshold'));
     const result = (await actions.create(
-      formEvent({ action: 'quarantine', conditionType: 'flake_rate', flakeThreshold: '0.3' })
+      formEvent({ action: 'quarantine', conditionType: 'flake_rate', flakeThreshold: '30' })
     )) as any;
     expect(result.status).toBe(400);
     expect(result.data.message).toBe('flake_rate needs flakeThreshold');
@@ -156,7 +173,7 @@ describe('create action', () => {
     const err = new NotAuthenticatedError();
     mockedCreate.mockRejectedValue(err);
     const result = (await actions.create(
-      formEvent({ action: 'quarantine', conditionType: 'flake_rate', flakeThreshold: '0.3' }, 'p1', null)
+      formEvent({ action: 'quarantine', conditionType: 'flake_rate', flakeThreshold: '30' }, 'p1', null)
     )) as any;
     expect(result.status).toBe(403);
     expect(result.data).toMatchObject({ action: 'create', message: err.message });
@@ -170,7 +187,7 @@ describe('create action', () => {
   it('builds the admin client from the request session, not a swapped pair', async () => {
     mockedCreate.mockResolvedValue({ rule: {} as any });
     await actions.create(
-      formEvent({ action: 'quarantine', conditionType: 'flake_rate', flakeThreshold: '0.3' }, 'p1', 'sess-1', '203.0.113.7')
+      formEvent({ action: 'quarantine', conditionType: 'flake_rate', flakeThreshold: '30' }, 'p1', 'sess-1', '203.0.113.7')
     );
     expect(createAdminApi).toHaveBeenCalledWith('sess-1', '203.0.113.7');
   });
@@ -201,7 +218,7 @@ describe('update action', () => {
   it('forwards an API error as a fail with the API message', async () => {
     mockedPatch.mockRejectedValue(new AdminApiError(400, 'flake_rate needs flakeThreshold'));
     const result = (await actions.update(
-      formEvent({ ruleId: 'r1', action: 'quarantine', conditionType: 'flake_rate', flakeThreshold: '0.3' })
+      formEvent({ ruleId: 'r1', action: 'quarantine', conditionType: 'flake_rate', flakeThreshold: '30' })
     )) as any;
     expect(result.status).toBe(400);
     expect(result.data.message).toBe('flake_rate needs flakeThreshold');
@@ -329,6 +346,22 @@ describe('reorder action', () => {
     const result = (await actions.reorder(formEvent({ ruleId: 'r2', direction: 'down' }))) as any;
     expect(mockedReorder).not.toHaveBeenCalled();
     expect(result).toMatchObject({ action: 'reorder', success: true });
+  });
+
+  // A drop sends the position where the rule lands.
+  it.each([
+    ['r1', '2', ['r2', 'r3', 'r1']],
+    ['r3', '0', ['r3', 'r1', 'r2']],
+  ])('moves %s to position %s', async (ruleId, to, order) => {
+    mockedListRules.mockResolvedValue({ rules: [ruleRow('r1', 0), ruleRow('r2', 1), ruleRow('r3', 2)] });
+    await actions.reorder(formEvent({ ruleId, to }));
+    expect(mockedReorder).toHaveBeenCalledWith('p1', order);
+  });
+
+  it.each(['0', '9'])('does not call the API for position %s of r1', async (to) => {
+    mockedListRules.mockResolvedValue({ rules: [ruleRow('r1', 0), ruleRow('r2', 1)] });
+    await actions.reorder(formEvent({ ruleId: 'r1', to }));
+    expect(mockedReorder).not.toHaveBeenCalled();
   });
 
   it('rejects a bad direction', async () => {

@@ -285,3 +285,11 @@ describe('+layout', () => {
     });
   });
 });
+
+// A temporary password must be replaced first: every link would lead back here.
+it('shows no navigation until a temporary password is replaced', async () => {
+  const pending = { ...member, mustChangePassword: true };
+  render(Layout, { props: { children, data: data({ user: pending }) } });
+  await expect.element(vitestPage.getByRole('main')).toBeInTheDocument();
+  await expect.element(vitestPage.getByRole('navigation', { name: 'Main' })).not.toBeInTheDocument();
+});

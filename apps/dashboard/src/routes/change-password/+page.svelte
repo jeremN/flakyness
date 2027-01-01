@@ -1,11 +1,10 @@
 <script lang="ts">
   import type { PageData } from './$types';
   import { enhance } from '$app/forms';
+  import CenteredForm from '#lib/components/CenteredForm.svelte';
+  import Field from '#lib/components/Field.svelte';
   import { MIN_PASSWORD_LENGTH } from '#lib/password-form.js';
 
-  // `data` uses the generated PageData; `form` is hand-typed (Global
-  // Constraint 3, matches login/+page.svelte) — no field here is ever worth
-  // re-populating (Task 5 review, plan 059), unlike login's `email`.
   interface ChangePasswordFormResult {
     error?: string;
   }
@@ -18,74 +17,38 @@
 </script>
 
 <svelte:head>
-  <title>Change password | Flackyness</title>
+  <title>{data.forced ? 'Choose your password' : 'Change your password'} | Flackyness</title>
 </svelte:head>
 
-<div class="flex items-center justify-center min-h-[70vh]">
-  <div class="card p-8 w-full max-w-sm flex flex-col gap-4">
-    <div class="text-center">
-      <h1 class="text-2xl font-bold text-fg">
-        {#if data.forced}
-          You must change your password before continuing
-        {:else}
-          Change your password
-        {/if}
-      </h1>
-    </div>
-
-    {#if form?.error}
-      <div role="alert" class="rounded-lg border border-edge bg-danger-soft px-4 py-3 text-sm text-danger-text">
-        {form.error}
-      </div>
-    {/if}
-
-    <form method="POST" use:enhance class="flex flex-col gap-4">
-      <div>
-        <label for="currentPassword" class="block text-sm font-medium text-fg mb-1">
-          Current password
-        </label>
-        <!-- No `value` binding on any field here: a failed submit must not
-             put a submitted password back in the DOM (matches login). -->
-        <input
-          id="currentPassword"
-          name="currentPassword"
-          type="password"
-          autocomplete="current-password"
-          required
-          class="w-full border border-subtle rounded-lg px-3 py-2 text-sm"
-        />
-      </div>
-      <div>
-        <label for="newPassword" class="block text-sm font-medium text-fg mb-1">New password</label>
-        <!-- minlength is bound to $lib/password-form.ts's MIN_PASSWORD_LENGTH
-             (not a hardcoded literal) so this can't silently drift from the
-             server-side check — the drift this $lib extraction exists to
-             prevent (Task 5 review, plan 059). -->
-        <input
-          id="newPassword"
-          name="newPassword"
-          type="password"
-          autocomplete="new-password"
-          required
-          minlength={MIN_PASSWORD_LENGTH}
-          class="w-full border border-subtle rounded-lg px-3 py-2 text-sm"
-        />
-      </div>
-      <div>
-        <label for="confirmPassword" class="block text-sm font-medium text-fg mb-1">
-          Confirm new password
-        </label>
-        <input
-          id="confirmPassword"
-          name="confirmPassword"
-          type="password"
-          autocomplete="new-password"
-          required
-          minlength={MIN_PASSWORD_LENGTH}
-          class="w-full border border-subtle rounded-lg px-3 py-2 text-sm"
-        />
-      </div>
-      <button type="submit" class="pill-btn pill-btn-primary w-full justify-center">Change password</button>
+<!-- No field has a `value`: a failed submit must not put a password back in the page. -->
+<CenteredForm
+  title={data.forced ? 'Choose your password' : 'Change your password'}
+  text={data.forced ? 'You signed in with a temporary one. Replace it to continue.' : 'Your other sessions are signed out.'}
+  error={form?.error}
+>
+  <form method="POST" use:enhance class="flex flex-col gap-5">
+    <Field id="currentPassword" label={data.forced ? 'Temporary password' : 'Current password'}>
+      {#snippet children(control)}
+        <input {...control} name="currentPassword" type="password" autocomplete="current-password" required class="field" />
+      {/snippet}
+    </Field>
+    <Field id="newPassword" label="New password" help="At least {MIN_PASSWORD_LENGTH} characters.">
+      {#snippet children(control)}
+        <input {...control} name="newPassword" type="password" autocomplete="new-password" required minlength={MIN_PASSWORD_LENGTH} class="field" />
+      {/snippet}
+    </Field>
+    <Field id="confirmPassword" label="New password, again">
+      {#snippet children(control)}
+        <input {...control} name="confirmPassword" type="password" autocomplete="new-password" required minlength={MIN_PASSWORD_LENGTH} class="field" />
+      {/snippet}
+    </Field>
+    <button type="submit" class="pill-btn pill-btn-primary h-9 w-full justify-center max-md:h-11">
+      {data.forced ? 'Save and continue' : 'Save password'}
+    </button>
+  </form>
+  {#if data.forced}
+    <form method="POST" action="/logout" class="mt-4 text-center">
+      <button type="submit" class="cursor-pointer text-[13px] text-fg-muted hover:text-fg">Sign out</button>
     </form>
-  </div>
-</div>
+  {/if}
+</CenteredForm>

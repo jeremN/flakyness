@@ -3,10 +3,10 @@
 // The API stays authoritative; this only blocks obviously-invalid submits for
 // fast inline feedback. No I/O, no env: safe to import into a .svelte
 // component. Reuses admin-validation's numeric-bounds check (DRY).
-import { validateNumericField, type NumericFieldSpec } from './admin-validation';
+import { parseField, validateNumericField, type NumericFieldSpec } from './admin-validation';
 
 const RULE_NUMERIC_SPECS: Record<string, NumericFieldSpec> = {
-  flakeThreshold: { min: 0, max: 1, integer: false },
+  flakeThreshold: { min: 0, max: 100, integer: false, percent: true },
   minRuns: { min: 1, max: 100, integer: true },
   windowDays: { min: 1, max: 90, integer: true },
   consecutiveFailures: { min: 1, max: 100, integer: true },
@@ -40,20 +40,20 @@ export function validateRuleForm(raw: Record<string, string>): RuleValidationRes
 
   if (action === 'exempt') {
     if (conditionType !== '' || hasThreshold || hasConsecutive) {
-      errors.action = 'exempt rules take no condition';
+      errors.action = 'a rule that never mutes takes no condition';
     }
     return { valid: Object.keys(errors).length === 0, errors };
   }
 
   // action === 'quarantine'
   if (conditionType === '') {
-    errors.conditionType = 'quarantine rules need a condition';
+    errors.conditionType = 'choose when to mute';
   } else if (conditionType !== 'flake_rate' && conditionType !== 'consecutive') {
     errors.conditionType = "must be 'flake_rate' or 'consecutive'";
   } else if (conditionType === 'flake_rate' && !hasThreshold) {
-    errors.flakeThreshold = 'flake_rate needs a threshold';
+    errors.flakeThreshold = 'enter a percentage';
   } else if (conditionType === 'consecutive' && !hasConsecutive) {
-    errors.consecutiveFailures = 'consecutive needs a failure count';
+    errors.consecutiveFailures = 'enter a number of failures';
   }
 
   return { valid: Object.keys(errors).length === 0, errors };
@@ -68,7 +68,7 @@ export function buildRulePayload(
   enabled: boolean
 ): Record<string, number | string | boolean | null> {
   const str = (v: string): string | null => (v.trim() === '' ? null : v.trim());
-  const num = (v: string): number | null => (v.trim() === '' ? null : Number(v));
+  const num = (field: string): number | null => parseField(raw[field] ?? '', RULE_NUMERIC_SPECS[field]);
   const action = raw.action === 'exempt' ? 'exempt' : 'quarantine';
 
   const payload: Record<string, number | string | boolean | null> = {
@@ -78,7 +78,7 @@ export function buildRulePayload(
     selectorFile: str(raw.selectorFile ?? ''),
     selectorTag: str(raw.selectorTag ?? ''),
     action,
-    ttlDays: num(raw.ttlDays ?? ''),
+    ttlDays: num('ttlDays'),
   };
 
   if (action === 'exempt') {
@@ -90,10 +90,10 @@ export function buildRulePayload(
   } else {
     const ct = (raw.conditionType ?? '').trim();
     payload.conditionType = ct === '' ? null : ct;
-    payload.flakeThreshold = num(raw.flakeThreshold ?? '');
-    payload.minRuns = num(raw.minRuns ?? '');
-    payload.windowDays = num(raw.windowDays ?? '');
-    payload.consecutiveFailures = num(raw.consecutiveFailures ?? '');
+    payload.flakeThreshold = num('flakeThreshold');
+    payload.minRuns = num('minRuns');
+    payload.windowDays = num('windowDays');
+    payload.consecutiveFailures = num('consecutiveFailures');
   }
 
   return payload;

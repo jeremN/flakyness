@@ -1,60 +1,55 @@
 import { test, expect } from './fixtures';
 
-test.describe('quarantine rules console', () => {
-  test('adds, reorders, edits, and deletes rules', async ({ page }) => {
+test.describe('mute rules console', () => {
+  test('adds, reorders, edits, turns off and deletes rules', async ({ page }) => {
     const name = `e2e-rules-${Date.now()}`;
 
-    // Create a project via the admin UI, then open its rules console.
     await page.goto('/admin/new');
-    await page.getByLabel('Project name').fill(name);
+    await page.getByLabel('Name').fill(name);
     await page.getByRole('button', { name: 'Create project' }).click();
-    await expect(page.getByTestId('token-reveal')).toBeVisible();
-
-    await page.goto('/admin');
-    await page.getByRole('row', { name: new RegExp(name) }).getByRole('link', { name: 'Manage' }).click();
-    await page.getByRole('link', { name: /Manage quarantine rules/ }).click();
-    await expect(page).toHaveURL(/\/rules$/);
+    await page.getByRole('button', { name: 'I saved it' }).click();
+    await page.getByRole('link', { name }).click();
+    await page.getByRole('link', { name: 'Mute rules 0' }).click();
     await expect(page.getByText(/No rules yet/)).toBeVisible();
 
-    // Add a flake_rate rule.
-    await page.getByRole('button', { name: '+ Add rule' }).click();
-    await page.getByLabel('Branch glob').fill('main');
-    await page.getByLabel('Threshold (0–1)').fill('0.3');
-    await page.getByRole('button', { name: 'Create rule' }).click();
-    await expect(page.getByText(/main · flake ≥ 0.30/)).toBeVisible();
+    // Scoped to the list: the sidebar has list items of its own.
+    const rules = page.getByRole('region', { name: 'Rules' }).getByRole('listitem');
+    const editor = page.getByRole('region', { name: /^(New rule|Edit rule)/ });
+    const menu = (text: string) => rules.filter({ hasText: text }).getByRole('button', { name: /^More actions/ });
 
-    // Add an exempt rule (appended below the first).
-    await page.getByRole('button', { name: '+ Add rule' }).click();
-    await page.getByLabel('Action').selectOption('exempt');
-    await page.getByLabel('File glob').fill('release/*');
-    await page.getByRole('button', { name: 'Create rule' }).click();
-    await expect(page.getByText('exempt · release/*')).toBeVisible();
+    await page.getByRole('link', { name: 'Add a rule' }).click();
+    await editor.getByLabel('Branch').fill('main');
+    await editor.getByLabel('From').fill('30');
+    await editor.getByRole('button', { name: 'Add rule' }).click();
+    await expect(rules).toHaveText([/Tests on branch main, from 30% of problem runs/]);
+    await expect(editor).toBeHidden();
 
-    // Reorder: move the exempt rule (row 2) up; it should become row 1.
-    //
-    // Scoped to the rules list's own <section> rather than page-global
-    // getByRole('listitem'). Plan 059 added a project-list sidebar to the
-    // root layout (+layout.svelte) that renders its own <ul><li> nav items
-    // on EVERY authenticated page, including this one — an unscoped
-    // getByRole('listitem') matches those sidebar entries too, throwing off
-    // .nth()/.first() indexing. Reproduced deterministically running this
-    // spec alone (no contention with other specs, no rate-limit 429s in the
-    // API log) — a genuine locator-fragility bug in this pre-059 spec, not a
-    // rate-limit or timing issue. See Task 8 report.
-    const rulesSection = page.locator('section').filter({ has: page.getByRole('heading', { name: /^Rules \(/ }) });
-    await rulesSection.getByRole('listitem').nth(1).getByRole('button', { name: 'Move up' }).click();
-    await expect(rulesSection.getByRole('listitem').first()).toContainText('exempt · release/*');
+    await page.getByRole('link', { name: 'Add a rule' }).click();
+    await editor.getByLabel('Then').selectOption('exempt');
+    await editor.getByLabel('File').fill('release/*');
+    await editor.getByRole('button', { name: 'Add rule' }).click();
+    await expect(rules).toHaveText([/branch main/, /release\/\*.*Never mute/]);
 
-    // Edit the flake_rate rule's threshold.
-    await rulesSection.getByRole('listitem').filter({ hasText: 'flake ≥' }).getByRole('button', { name: 'Edit' }).click();
-    await page.getByLabel('Threshold (0–1)').fill('0.5');
-    await page.getByRole('button', { name: 'Save rule' }).click();
-    await expect(page.getByText(/flake ≥ 0.50/)).toBeVisible();
+    // Move with the menu, then back with the mouse.
+    await menu('release/*').click();
+    await page.getByRole('button', { name: 'Move up' }).click();
+    await expect(rules).toHaveText([/release\/\*/, /branch main/]);
+    await rules.nth(0).locator('[draggable=true]').dragTo(rules.nth(1));
+    await expect(rules).toHaveText([/branch main/, /release\/\*/]);
 
-    // Delete the exempt rule via the two-step confirm.
-    const exemptRow = rulesSection.getByRole('listitem').filter({ hasText: 'exempt · release/*' });
-    await exemptRow.getByRole('button', { name: 'Delete' }).click();
-    await exemptRow.getByRole('button', { name: 'Yes' }).click();
-    await expect(page.getByText('exempt · release/*')).not.toBeVisible();
+    // Turned off, then edited: the edit keeps it off.
+    const toggle = rules.nth(0).getByRole('switch');
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-checked', 'false');
+    await rules.nth(0).getByRole('link', { name: /branch main/ }).click();
+    await editor.getByLabel('From').fill('50');
+    await editor.getByRole('button', { name: 'Save rule' }).click();
+    await expect(rules.nth(0)).toContainText('from 50% of problem runs');
+    await expect(toggle).toHaveAttribute('aria-checked', 'false');
+
+    await menu('release/*').click();
+    await page.getByRole('button', { name: 'Delete', exact: true }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Delete rule' }).click();
+    await expect(rules).toHaveCount(1);
   });
 });

@@ -10,8 +10,12 @@ export async function load({ locals }: ServerLoadEvent) {
   }
   const api = createAdminApi(locals.sessionToken, locals.clientIp);
   try {
-    const [{ teams }, { users }] = await Promise.all([api.listTeams(), api.listUsers()]);
-    return { teams, users };
+    const [{ teams }, { users }, { projects }] = await Promise.all([
+      api.listTeams(),
+      api.listUsers(),
+      api.listProjects(),
+    ]);
+    return { teams, users, adminProjects: projects };
   } catch (e) {
     // Every other admin load in the repo maps a fetch failure to an inline
     // error page instead of an unhandled 500 (admin/+page.server.ts:10-16,
@@ -43,8 +47,8 @@ export const actions: Actions = {
     const name = String((await request.formData()).get('name') ?? '').trim();
     if (!name) return fail(400, { error: 'Enter a team name.' });
     try {
-      await createAdminApi(locals.sessionToken, locals.clientIp).createTeam(name);
-      return { success: true };
+      const { team } = await createAdminApi(locals.sessionToken, locals.clientIp).createTeam(name);
+      return { success: true, createdTeamId: team.id };
     } catch (e) {
       return toFail(e);
     }
@@ -110,7 +114,7 @@ export const actions: Actions = {
     const teamId = String(form.get('teamId') ?? '');
     const userId = String(form.get('userId') ?? '');
     const role = String(form.get('role') ?? '') as TeamSummary['role'];
-    if (!teamId || !userId) return fail(400, { error: 'Select a user to add.' });
+    if (!teamId || !userId) return fail(400, { error: 'No user has this name or email. Create the user first.' });
     if (role !== 'member' && role !== 'team_admin') return fail(400, { error: 'Invalid role.' });
     try {
       await createAdminApi(locals.sessionToken, locals.clientIp).addTeamMember(teamId, userId, role);

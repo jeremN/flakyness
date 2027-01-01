@@ -20,10 +20,12 @@ import { createAdminApi, AdminApiError, NotAuthenticatedError } from '#lib/serve
 import { load } from './+page.server';
 
 const mockedList = vi.fn();
-vi.mocked(createAdminApi).mockReturnValue({ listProjects: mockedList } as unknown as ReturnType<typeof createAdminApi>);
+const mockedListTeams = vi.fn();
+vi.mocked(createAdminApi).mockReturnValue({ listProjects: mockedList, listTeams: mockedListTeams } as unknown as ReturnType<typeof createAdminApi>);
 
 beforeEach(() => {
   mockedList.mockReset();
+  mockedListTeams.mockReset();
   // Clears createAdminApi's own call history (mockReturnValue survives
   // mockClear), so an identity assertion below only sees this test's own
   // call — see the task-2b review's finding on flaky/page.server.test.ts for
@@ -32,22 +34,37 @@ beforeEach(() => {
   vi.mocked(createAdminApi).mockClear();
 });
 
-function event(sessionToken: string | null, clientIp: string | null = null) {
-  return { locals: { sessionToken, clientIp } } as any;
+const myTeam = { id: 't1', name: 'Boutique', role: 'team_admin' };
+function event(sessionToken: string | null, clientIp: string | null = null, isGlobalAdmin = false) {
+  return { locals: { sessionToken, clientIp, user: { isGlobalAdmin }, teams: [myTeam] } } as any;
 }
 
 describe('routes/admin load', () => {
   it('maps NotAuthenticatedError to adminEnabled=false, without surfacing an error', async () => {
     mockedList.mockRejectedValue(new NotAuthenticatedError());
     const result = (await load(event(null))) as any;
-    expect(result).toEqual({ adminProjects: [], adminEnabled: false });
+    expect(result).toEqual({ adminProjects: [], adminEnabled: false, assignableTeams: [], now: expect.any(Number) });
   });
 
   it('returns the project list when signed in', async () => {
     const projects = [{ id: 'p1', name: 'A' }] as any;
     mockedList.mockResolvedValue({ projects });
     const result = (await load(event('sess-1'))) as any;
-    expect(result).toEqual({ adminProjects: projects, adminEnabled: true });
+    expect(result).toEqual({
+      adminProjects: projects,
+      adminEnabled: true,
+      assignableTeams: [{ id: 't1', name: 'Boutique' }],
+      now: expect.any(Number),
+    });
+    // The API refuses this call to anybody but a global admin.
+    expect(mockedListTeams).not.toHaveBeenCalled();
+  });
+
+  it('gives every team to a global admin', async () => {
+    mockedList.mockResolvedValue({ projects: [] });
+    mockedListTeams.mockResolvedValue({ teams: [{ id: 't9', name: 'Platform', memberCount: 0 }] });
+    const result = (await load(event('sess-1', null, true))) as any;
+    expect(result.assignableTeams).toEqual([{ id: 't9', name: 'Platform' }]);
   });
 
   // Distinct, both non-null: an argument swap (createAdminApi(clientIp,

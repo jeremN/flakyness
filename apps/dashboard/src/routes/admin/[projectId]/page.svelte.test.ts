@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('$app/forms', () => ({ enhance: () => ({ destroy() {} }) }));
+import type { ComponentProps } from 'svelte';
 import { render } from 'vitest-browser-svelte';
 import { page } from 'vitest/browser';
 import Page from './+page.svelte';
@@ -23,7 +24,7 @@ const project = (over: Partial<AdminProject> = {}): AdminProject => ({
   quarantineMinRuns: null,
   quarantineTtlDays: null,
   teamId: null,
-  stats: { totalRuns: 3, totalTests: 9, activeFlakyTests: 1 },
+  stats: { totalRuns: 3, totalTests: 9, activeFlakyTests: 1, lastRunAt: null },
   ...over,
 });
 
@@ -39,6 +40,7 @@ const layout = {
   user: null,
   teams: [],
   activeTeam: null,
+  ruleCount: 2,
 };
 
 const globalAdmin = {
@@ -60,64 +62,87 @@ const adminTeams = [
   { id: 't2', name: 'Team Two', createdAt: 'x', memberCount: 1, projectCount: 1 },
 ];
 
+type Form = ComponentProps<typeof Page>['form'];
+const show = (form: Form = null, over: Partial<AdminProject> = {}) =>
+  render(Page, { props: { data: { ...layout, assignableTeams: [], project: project(over) }, form } });
+
 describe('admin/[projectId]/+page settings', () => {
-  it('pre-fills numeric fields and leaves nulls blank', async () => {
-    render(Page, { props: { data: { ...layout, assignableTeams: [], project: project() }, form: null } });
-    await expect.element(page.getByLabelText('Window days (1–90)')).toHaveValue('14');
-    await expect.element(page.getByLabelText('Quarantine TTL days (1–365)')).toHaveValue('');
+  it('fills the fields, in percent, and shows the default of an empty one', async () => {
+    show();
+    await expect.element(page.getByLabelText('Flaky from')).toHaveValue('10');
+    await expect.element(page.getByLabelText('Period')).toHaveValue('14');
+    await expect.element(page.getByLabelText('Mute from')).toHaveValue('');
+    await expect.element(page.getByLabelText('Mute from')).toHaveAttribute('placeholder', '20');
+    await expect.element(page.getByLabelText('Unmute after')).toHaveAttribute('placeholder', '7');
+    // An empty minimum before a mute uses the one of the detection.
+    await expect
+      .element(page.getByRole('region', { name: 'Automatic mute' }).getByLabelText('Minimum runs'))
+      .toHaveAttribute('placeholder', '5');
   });
 
-  it('renders per-field validation errors from a patch fail', async () => {
-    render(Page, {
-      props: {
-        data: { ...layout, assignableTeams: [], project: project() },
-        form: { action: 'patch', errors: { windowDays: 'must be between 1 and 90' } },
-      },
-    });
-    await expect.element(page.getByText('must be between 1 and 90')).toBeInTheDocument();
+  it('ties each error to its field', async () => {
+    show({ action: 'patch', errors: { windowDays: 'must be between 1 and 90' } });
+    const field = page.getByLabelText('Period');
+    await expect.element(field).toHaveAttribute('aria-invalid', 'true');
+    await expect.element(field).toHaveAccessibleDescription('Only runs from this period count. must be between 1 and 90');
+    await expect.element(page.getByRole('alert')).toMatchTextContent('Nothing was saved.');
   });
 
   it('confirms a successful save', async () => {
-    render(Page, {
-      props: { data: { ...layout, assignableTeams: [], project: project() }, form: { action: 'patch', success: true } },
-    });
-    await expect.element(page.getByText('Settings saved.')).toBeInTheDocument();
+    show({ action: 'patch', success: true });
+    await expect.element(page.getByRole('status')).toMatchTextContent('Settings saved');
+  });
+
+  it('saves the duration of old runs with the settings, before a preview', async () => {
+    show();
+    const field = page.getByLabelText('Keep for');
+    const preview = page.getByRole('button', { name: 'Preview' });
+    await expect.element(field).toHaveAttribute('form', 'project-settings');
+    await expect.element(preview).toBeEnabled();
+    await field.fill('60');
+    await expect.element(preview).toBeDisabled();
+    await expect.element(page.getByText('Save your changes to preview with this duration.')).toBeVisible();
   });
 });
 
 describe('admin/[projectId]/+page lifecycle', () => {
-  it('shows the token reveal after a rotate', async () => {
-    render(Page, {
-      props: {
-        data: { ...layout, assignableTeams: [], project: project() },
-        form: { action: 'rotate', token: 'rot_tok', warning: 'gone forever' },
-      },
-    });
-    await expect.element(page.getByText('rot_tok')).toBeInTheDocument();
+  it('confirms before replacing the token, then shows the new one once', async () => {
+    const { rerender } = await show();
+    await page.getByRole('button', { name: 'Create a new token' }).click();
+    await expect.element(page.getByRole('dialog', { name: 'Create a new token?' })).toBeVisible();
+    await rerender({ form: { action: 'rotate', token: 'rot_tok' } });
+    await expect.element(page.getByText('rot_tok')).toBeVisible();
+    await page.getByRole('button', { name: 'I saved it' }).click();
+    await expect.element(page.getByText('rot_tok')).not.toBeInTheDocument();
   });
 
-  it('shows prune preview counts and a confirm button on a dry run', async () => {
-    render(Page, {
-      props: {
-        data: { ...layout, assignableTeams: [], project: project() },
-        form: {
-          action: 'prune',
-          prune: { dryRun: true, cutoff: '2026-01-01T00:00:00Z', runsToDelete: 5, resultsToDelete: 20 },
-        },
-      },
-    });
-    await expect.element(page.getByText(/will delete 5 runs \/ 20 results/)).toBeInTheDocument();
-    await expect.element(page.getByRole('button', { name: 'Confirm prune' })).toBeInTheDocument();
+  it('shows what would be deleted before deleting old runs', async () => {
+    show({ action: 'prune', prune: { dryRun: true, cutoff: '2026-01-01T12:00:00Z', runsToDelete: 5, resultsToDelete: 2000 } });
+    await expect.element(page.getByRole('dialog', { name: 'Delete 5 old runs?' })).toBeVisible();
+    await expect.element(page.getByText('5 runs and 2,000 results from before Jan 1, 2026 are deleted for good.')).toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Delete old runs' })).toBeEnabled();
+  });
+
+  it('has nothing to confirm when no run is old enough', async () => {
+    show({ action: 'prune', prune: { dryRun: true, cutoff: '2026-01-01T12:00:00Z', runsToDelete: 0, resultsToDelete: 0 } });
+    await expect.element(page.getByRole('status')).toMatchTextContent('No run is old enough to be deleted');
+    await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('cannot preview without a duration', async () => {
+    show(null, { retentionDays: null });
+    await expect.element(page.getByRole('button', { name: 'Preview' })).toBeDisabled();
+    await expect.element(page.getByText(/Runs are kept forever/)).toBeVisible();
   });
 
   it('keeps Delete disabled until the exact name is typed', async () => {
-    render(Page, { props: { data: { ...layout, assignableTeams: [], project: project() }, form: null } });
-    const btn = page.getByRole('button', { name: 'Delete permanently' });
-    await expect.element(btn).toBeDisabled();
-    await page.getByLabelText('Type the project name to confirm').fill('wrong');
-    await expect.element(btn).toBeDisabled();
-    await page.getByLabelText('Type the project name to confirm').fill('Proj One');
-    await expect.element(btn).toBeEnabled();
+    show();
+    await page.getByRole('button', { name: 'Delete project' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Delete Proj One?' });
+    const confirm = dialog.getByRole('button', { name: 'Delete project' });
+    await expect.element(confirm).toBeDisabled();
+    await dialog.getByLabelText('Type Proj One to confirm').fill('Proj One');
+    await expect.element(confirm).toBeEnabled();
   });
 });
 

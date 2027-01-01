@@ -17,11 +17,17 @@ const project = { id: 'p1', name: 'Proj', createdAt: '2026-01-01T00:00:00Z', tea
 const base = { projects: [], selectedProject: project, apiError: null, user: null, teams: [], activeTeam: null };
 
 describe('change-password/+page', () => {
+  // The page has no navigation then, so this is the only way out.
+  it('lets somebody with a temporary password sign out', async () => {
+    render(Page, { props: { data: { ...base, forced: true }, form: null } });
+    await expect.element(page.getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
+  });
+
   it('shows the forced heading when data.forced is true', async () => {
     render(Page, { props: { data: { ...base, forced: true }, form: null } });
 
     await expect
-      .element(page.getByRole('heading', { name: 'You must change your password before continuing' }))
+      .element(page.getByRole('heading', { name: 'Choose your password' }))
       .toBeInTheDocument();
   });
 
@@ -32,7 +38,7 @@ describe('change-password/+page', () => {
       .element(page.getByRole('heading', { name: 'Change your password' }))
       .toBeInTheDocument();
     await expect
-      .element(page.getByRole('heading', { name: 'You must change your password before continuing' }))
+      .element(page.getByRole('heading', { name: 'Choose your password' }))
       .not.toBeInTheDocument();
   });
 
@@ -49,11 +55,11 @@ describe('change-password/+page', () => {
     await expect.element(next).toBeInTheDocument();
     await expect.element(next).toHaveAttribute('type', 'password');
 
-    const confirm = page.getByLabelText('Confirm new password');
+    const confirm = page.getByLabelText('New password, again');
     await expect.element(confirm).toBeInTheDocument();
     await expect.element(confirm).toHaveAttribute('type', 'password');
 
-    await expect.element(page.getByRole('button', { name: 'Change password' })).toBeInTheDocument();
+    await expect.element(page.getByRole('button', { name: 'Save password' })).toBeInTheDocument();
   });
 
   it('pins new/confirm password minlength to $lib/password-form.ts\'s MIN_PASSWORD_LENGTH, not a hardcoded literal', async () => {
@@ -68,7 +74,7 @@ describe('change-password/+page', () => {
       .element(page.getByLabelText('New password', { exact: true }))
       .toHaveAttribute('minlength', String(MIN_PASSWORD_LENGTH));
     await expect
-      .element(page.getByLabelText('Confirm new password'))
+      .element(page.getByLabelText('New password, again'))
       .toHaveAttribute('minlength', String(MIN_PASSWORD_LENGTH));
   });
 
@@ -91,9 +97,9 @@ describe('change-password/+page', () => {
     // submitted password back in the DOM (matches login/+page.svelte).
     render(Page, { props: { data: { ...base, forced: true }, form: { error: 'New password and confirmation do not match.' } } });
 
-    await expect.element(page.getByLabelText('Current password')).toHaveValue('');
+    await expect.element(page.getByLabelText('Temporary password')).toHaveValue('');
     await expect.element(page.getByLabelText('New password', { exact: true })).toHaveValue('');
-    await expect.element(page.getByLabelText('Confirm new password')).toHaveValue('');
+    await expect.element(page.getByLabelText('New password, again')).toHaveValue('');
   });
 
   it('submits via a standard POST form, not GET', async () => {

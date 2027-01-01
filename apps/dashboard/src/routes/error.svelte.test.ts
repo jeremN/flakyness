@@ -5,10 +5,10 @@ import { page as vitestPage } from 'vitest/browser';
 import ErrorPage from './+error.svelte';
 
 describe('+error', () => {
-  it('renders the title, icon, and message for the status', async () => {
+  it('says what happened and where to go', async () => {
     render(ErrorPage, { props: {} });
-    await expect.element(vitestPage.getByText('Page Not Found')).toBeInTheDocument(); // 404 → errorTitle
-    await expect.element(vitestPage.getByText('🔍')).toBeInTheDocument();              // 404 → errorIcon
-    await expect.element(vitestPage.getByText('nope')).toBeInTheDocument();            // page.error.message
+    await expect.element(vitestPage.getByRole('heading', { name: 'This page does not exist' })).toBeInTheDocument();
+    await expect.element(vitestPage.getByText('The link may be old, or the run was deleted.')).toBeInTheDocument();
+    await expect.element(vitestPage.getByRole('link', { name: 'Go to the overview' })).toHaveAttribute('href', '/');
   });
 });

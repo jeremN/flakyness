@@ -78,7 +78,7 @@
     <div class="flex flex-wrap items-center justify-between gap-3 max-md:flex-col-reverse max-md:items-stretch">
       <Segments label="Filter by outcome" items={outcomes} value={filters.status ?? 'all'} class="max-md:-mx-1" />
 
-      <form bind:this={form} aria-label="Branch filter" data-sveltekit-keepfocus data-sveltekit-noscroll>
+      <form bind:this={form} aria-label="Branch filter" data-sveltekit-reset="false">
         {#if data.selectedProject}<input type="hidden" name="project" value={data.selectedProject.id} />{/if}
         {#if data.activeTeam}<input type="hidden" name="team" value={data.activeTeam} />{/if}
         {#if filters.status}<input type="hidden" name="status" value={filters.status} />{/if}

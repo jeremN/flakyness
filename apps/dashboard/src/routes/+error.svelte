@@ -1,38 +1,23 @@
 <script lang="ts">
   import { page } from '$app/state';
-  import { errorTitle, errorIcon } from '#lib/error-page.js';
+  import Icon from '#lib/components/Icon.svelte';
+  import { errorIcon, errorText, errorTitle } from '#lib/error-page.js';
 
-  // Get error info from page store
-  const status = $derived(page.status);
-  const message = $derived(page.error?.message || 'An unexpected error occurred');
+  const title = $derived(errorTitle(page.status));
 </script>
 
 <svelte:head>
-  <title>{status} | Flackyness</title>
+  <title>{title} | Flackyness</title>
 </svelte:head>
 
-<div class="min-h-[70vh] flex items-center justify-center p-4">
-  <div class="text-center max-w-md">
-    <div class="text-8xl mb-6">{errorIcon(status)}</div>
-
-    <h1 class="text-4xl font-semibold text-fg mb-2">{status}</h1>
-    <h2 class="text-xl text-fg-subtle mb-4">{errorTitle(status)}</h2>
-    
-    <p class="text-fg-muted mb-8">{message}</p>
-    
-    <div class="flex gap-4 justify-center">
-      <a 
-        href="/"
-        class="px-6 py-3 bg-inverse text-inverse-fg rounded-lg transition-colors"
-      >
-        Go Home
-      </a>
-      <button 
-        onclick={() => history.back()}
-        class="px-6 py-3 bg-raised hover:bg-active text-fg rounded-lg transition-colors"
-      >
-        Go Back
-      </button>
-    </div>
+<div class="flex min-h-[80vh] flex-col items-center justify-center p-4 text-center">
+  <span class="mb-5 flex size-12 items-center justify-center rounded-xl bg-subtle text-fg-muted">
+    <Icon name={errorIcon(page.status)} size={22} />
+  </span>
+  <h1 class="text-[26px] leading-9 font-medium tracking-tight text-balance">{title}</h1>
+  <p class="max-w-md text-[13px] text-fg-muted">{errorText(page.status, page.error?.message)}</p>
+  <div class="mt-4 flex gap-2">
+    <a href="/" class="pill-btn pill-btn-primary">Go to the overview</a>
+    <button type="button" onclick={() => history.back()} class="pill-btn pill-btn-ghost">Go back</button>
   </div>
 </div>

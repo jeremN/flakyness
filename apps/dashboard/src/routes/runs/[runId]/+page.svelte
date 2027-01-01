@@ -123,7 +123,7 @@
             {#if run.totalTests > 0}
               <span class="mb-3 flex size-11 items-center justify-center rounded-xl bg-success-soft text-success-text"><Icon name="check" size={20} /></span>
               <h3 class="text-base font-medium">No problem in this run</h3>
-              <p class="mt-3"><a href={allHref} data-sveltekit-noscroll class="pill-btn pill-btn-ghost">See every result</a></p>
+              <p class="mt-3"><a href={allHref} data-sveltekit-reset="false" class="pill-btn pill-btn-ghost">See every result</a></p>
             {:else}
               <h3 class="text-base font-medium">This report has no test</h3>
             {/if}

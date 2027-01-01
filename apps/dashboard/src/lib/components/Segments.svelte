@@ -1,7 +1,7 @@
 <script lang="ts" generics="T extends string">
   interface Props {
     label: string;
-    items: { value: T; label: string; count: number; href?: string }[];
+    items: { value: T; label: string; count?: number; href?: string }[];
     value: T;
     /** Not needed when every item has an `href`. */
     onselect?: (value: T) => void;
@@ -26,7 +26,7 @@
 </script>
 
 {#snippet content(item: Props['items'][number])}
-  {item.label} <span class="ml-1.5 text-xs text-fg-subtle tabular-nums">{item.count}</span>
+  {item.label}{#if item.count !== undefined}{' '}<span class="ml-1.5 text-xs text-fg-subtle tabular-nums">{item.count}</span>{/if}
 {/snippet}
 
 <div
@@ -49,7 +49,7 @@
       <a
         href={item.href}
         data-value={item.value}
-        data-sveltekit-noscroll
+        data-sveltekit-reset="false"
         aria-current={chosen ? 'true' : undefined}
         class={look(chosen)}
       >

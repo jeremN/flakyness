@@ -22,7 +22,7 @@ const proj = (over: Partial<AdminProject> = {}): AdminProject => ({
   quarantineMinRuns: null,
   quarantineTtlDays: null,
   teamId: null,
-  stats: { totalRuns: 7, totalTests: 42, activeFlakyTests: 2 },
+  stats: { totalRuns: 7, totalTests: 42, activeFlakyTests: 2, lastRunAt: '2027-01-01T11:48:00Z' },
   ...over,
 });
 
@@ -37,26 +37,27 @@ const layout = {
   user: null,
   teams: [],
   activeTeam: null,
+  assignableTeams: [{ id: 't1', name: 'Boutique' }],
+  now: Date.parse('2027-01-01T12:00:00Z'),
 };
 
 describe('admin/+page (list)', () => {
-  it('shows the disabled notice when adminEnabled is false', async () => {
+  it('says who to ask when the account cannot manage projects', async () => {
     render(Page, { props: { data: { ...layout, adminProjects: [], adminEnabled: false } } });
-    await expect.element(page.getByText('Admin actions are unavailable')).toBeInTheDocument();
-    await expect.element(page.getByRole('link', { name: 'New project' })).not.toBeInTheDocument();
+    await expect.element(page.getByRole('heading', { name: 'You cannot manage projects' })).toBeInTheDocument();
   });
 
-  it('shows the empty state when enabled with no projects', async () => {
+  it('shows the empty state', async () => {
     render(Page, { props: { data: { ...layout, adminProjects: [], adminEnabled: true } } });
     await expect.element(page.getByText('No projects yet')).toBeInTheDocument();
-    await expect.element(page.getByRole('link', { name: 'New project' })).toBeInTheDocument();
   });
 
-  it('renders a manage link and stats per project', async () => {
-    render(Page, { props: { data: { ...layout, adminProjects: [proj()], adminEnabled: true } } });
-    await expect.element(page.getByText('Project One')).toBeInTheDocument();
-    const manage = page.getByRole('link', { name: 'Manage' });
-    await expect.element(manage).toBeInTheDocument();
-    await expect.element(manage).toHaveAttribute('href', '/admin/p1');
+  it('shows the state of each project, and leads to its settings', async () => {
+    const other = proj({ id: 'p2', name: 'Project Two', teamId: 't1', webhookUrl: 'https://hooks.slack.com/x' });
+    render(Page, { props: { data: { ...layout, adminProjects: [proj(), other], adminEnabled: true } } });
+    const row = page.getByRole('row', { name: /Project One/ });
+    await expect.element(row).toMatchTextContent(/Last run 12 min ago.*Unassigned.*7.*2 tests.*Off/);
+    await expect.element(page.getByRole('row', { name: /Project Two/ })).toMatchTextContent(/Boutique.*Slack/);
+    await expect.element(page.getByRole('link', { name: 'Project One' })).toHaveAttribute('href', '/admin/p1');
   });
 });

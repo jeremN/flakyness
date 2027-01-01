@@ -1,10 +1,14 @@
 <script lang="ts">
+  import type { PageData } from './$types';
   import { enhance } from '$app/forms';
+  import { goto } from '$app/navigation';
+  import Alert from '#lib/components/Alert.svelte';
+  import Field from '#lib/components/Field.svelte';
+  import Modal from '#lib/components/Modal.svelte';
+  import ProjectTable from '#lib/components/admin/ProjectTable.svelte';
   import TokenReveal from '#lib/components/TokenReveal.svelte';
+  import { inPlace } from '#lib/in-place.js';
 
-  // Manual form-result type (Global Constraint 3) — cleaner than narrowing the
-  // generated ActionData union. The create page has no `load`, so it needs no
-  // `data` prop.
   interface CreateFormResult {
     created?: boolean;
     token?: string;
@@ -12,64 +16,60 @@
     projectName?: string;
     message?: string;
     name?: string;
+    teamId?: string;
   }
   interface Props {
+    data: PageData;
     form: CreateFormResult | null;
   }
 
-  let { form }: Props = $props();
+  let { data, form }: Props = $props();
+
+  const close = () => goto('/admin');
 </script>
 
 <svelte:head>
-  <title>New project | Flackyness</title>
+  <title>New project · Administration | Flackyness</title>
 </svelte:head>
 
-<div class="mb-8">
-  <a href="/admin" class="text-sm text-link hover:underline">&larr; Back to projects</a>
-  <h1 class="text-2xl font-bold text-fg mt-2">New project</h1>
-</div>
+<ProjectTable {...data} />
 
-{#if form?.created}
-  <div class="flex flex-col gap-4 max-w-2xl">
-    <div class="card p-6">
-      <h3 class="text-lg font-semibold text-fg mb-1">
-        Project “{form.projectName}” created
-      </h3>
-      <p class="text-muted text-sm">Copy the ingest token below — it is shown only once.</p>
-    </div>
-    <!-- token/warning are flat-optional in CreateFormResult (Global Constraint 3), but the
-         action only ever sets `created: true` alongside both — non-null assertions encode
-         that invariant since TS can't narrow one optional field from a sibling. -->
-    <TokenReveal token={form.token!} warning={form.warning!} />
-    <a href="/admin" class="pill-btn pill-btn-primary self-start">Done</a>
-  </div>
+{#if form?.created && form.token}
+  <TokenReveal
+    title="Copy the token of {form.projectName}"
+    warning="It is shown only once. Save it as the secret FLACKYNESS_TOKEN in your repository."
+    token={form.token}
+    onclose={close}
+  />
 {:else}
-  <form method="POST" use:enhance class="card p-6 max-w-lg flex flex-col gap-4">
-    {#if form?.message}
-      <p class="text-sm text-danger-text">{form.message}</p>
-    {/if}
-    <div>
-      <label for="name" class="block text-sm font-medium text-fg mb-1">Project name</label>
-      <input
-        id="name"
-        name="name"
-        type="text"
-        required
-        value={form?.name ?? ''}
-        class="w-full border border-subtle rounded-lg px-3 py-2 text-sm"
-      />
-    </div>
-    <div>
-      <label for="gitlabProjectId" class="block text-sm font-medium text-fg mb-1">
-        GitLab project ID <span class="text-muted">(optional)</span>
-      </label>
-      <input
-        id="gitlabProjectId"
-        name="gitlabProjectId"
-        type="text"
-        class="w-full border border-subtle rounded-lg px-3 py-2 text-sm"
-      />
-    </div>
-    <button type="submit" class="pill-btn pill-btn-primary self-start">Create project</button>
-  </form>
+  <Modal title="New project" text="You get its upload token right after." onclose={close}>
+    <!-- Keeps what was typed when the name is refused. -->
+    <form method="POST" use:enhance={inPlace} class="flex flex-col gap-4">
+      {#if form?.message}<Alert message={form.message} />{/if}
+      <Field id="name" label="Name">
+        {#snippet children(control)}
+          <input {...control} name="name" type="text" required autocomplete="off" value={form?.name ?? ''} class="field" />
+        {/snippet}
+      </Field>
+      <Field id="teamId" label="Team">
+        {#snippet children(control)}
+          <select {...control} name="teamId" class="field">
+            <option value="">Unassigned</option>
+            {#each data.assignableTeams as team (team.id)}
+              <option value={team.id} selected={team.id === form?.teamId}>{team.name}</option>
+            {/each}
+          </select>
+        {/snippet}
+      </Field>
+      <Field id="gitlabProjectId" label="GitLab project ID" optional>
+        {#snippet children(control)}
+          <input {...control} name="gitlabProjectId" type="text" autocomplete="off" placeholder="None" class="field" />
+        {/snippet}
+      </Field>
+      <div class="flex justify-end gap-2">
+        <a href="/admin" class="pill-btn pill-btn-ghost">Cancel</a>
+        <button type="submit" class="pill-btn pill-btn-primary">Create project</button>
+      </div>
+    </form>
+  </Modal>
 {/if}

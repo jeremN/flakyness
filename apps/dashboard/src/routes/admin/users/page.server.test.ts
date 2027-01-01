@@ -94,7 +94,7 @@ describe('users load', () => {
   it('loads users for a global admin', async () => {
     mockedListUsers.mockResolvedValue({ users: [user()] });
     const result = await load(loadEvent());
-    expect(result).toEqual({ users: [user()] });
+    expect(result).toEqual({ users: [user()], now: expect.any(Number) });
   });
 
   // Distinct, both non-null: an argument swap (createAdminApi(clientIp,

@@ -1,10 +1,18 @@
 <script lang="ts">
   import type { PageData } from './$types';
-  import type { SubmitFunction } from '$app/forms';
   import { enhance } from '$app/forms';
-  import { describeRule } from '#lib/rule-summary.js';
-
-  type Rule = PageData['rules'][number];
+  import { goto } from '$app/navigation';
+  import { page } from '$app/state';
+  import { flip } from 'svelte/animate';
+  import { prefersReducedMotion } from 'svelte/motion';
+  import Alert from '#lib/components/Alert.svelte';
+  import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
+  import Icon from '#lib/components/Icon.svelte';
+  import ProjectTabs from '#lib/components/admin/ProjectTabs.svelte';
+  import RowMenu from '#lib/components/RowMenu.svelte';
+  import RuleEditor from '#lib/components/admin/RuleEditor.svelte';
+  import { describeEffect, describeRule } from '#lib/rule-summary.js';
+  import { inPlace } from '#lib/in-place.js';
 
   interface RulesFormResult {
     action?: 'create' | 'update' | 'toggle' | 'delete' | 'reorder';
@@ -20,260 +28,167 @@
 
   const project = $derived(data.project);
   const rules = $derived(data.rules);
+  const fallback = $derived(data.fallback);
 
-  // Editor state: null = closed, 'new' = create, otherwise the ruleId to edit.
-  let editing = $state<string | null>(null);
-  // The selected action/condition drive which editor fields are shown; seeded
-  // when the editor opens so an edit starts from the rule's own values.
-  let formAction = $state<'quarantine' | 'exempt'>('quarantine');
-  let formCondition = $state<'flake_rate' | 'consecutive'>('flake_rate');
-  // Which row is showing its inline delete confirm.
-  let confirmingDelete = $state<string | null>(null);
+  // The open rule is in the address: `?rule=new`, or the id of one.
+  const openId = $derived(page.url.searchParams.get('rule'));
+  const openIndex = $derived(rules.findIndex((rule) => rule.id === openId));
+  const editing = $derived(openId === 'new' || openIndex >= 0);
+  const close = () => goto(page.url.pathname, { reset: false });
 
-  const editErrors = $derived(
-    (form?.action === 'create' || form?.action === 'update') && form.errors ? form.errors : {}
-  );
+  let deletingId = $state<string | null>(null);
+  const deleting = $derived(rules.find((rule) => rule.id === deletingId));
+  const nameOf = (rule: PageData['rules'][number]) => rule.name ?? describeRule(rule);
 
-  const editingRule = $derived(
-    editing && editing !== 'new' ? rules.find((r) => r.id === editing) : undefined
-  );
+  const inEditor = $derived(form?.action === 'create' || form?.action === 'update');
 
-  function openCreate() {
-    editing = 'new';
-    formAction = 'quarantine';
-    formCondition = 'flake_rate';
-    confirmingDelete = null;
+  // Drag and drop with a mouse. The menu of each rule does the same with a
+  // keyboard or a finger.
+  let dragged = $state<number | null>(null);
+  let over = $state<number | null>(null);
+  let dropForm = $state<HTMLFormElement>();
+
+  function drop(event: DragEvent) {
+    event.preventDefault();
+    if (dragged !== null && over !== null && dragged !== over && dropForm) {
+      (dropForm.elements.namedItem('ruleId') as HTMLInputElement).value = rules[dragged].id;
+      (dropForm.elements.namedItem('to') as HTMLInputElement).value = String(over);
+      dropForm.requestSubmit();
+    }
+    dragged = over = null;
   }
-  function openEdit(rule: Rule) {
-    editing = rule.id;
-    formAction = rule.action;
-    formCondition = rule.conditionType === 'consecutive' ? 'consecutive' : 'flake_rate';
-    confirmingDelete = null;
-  }
-  function closeEditor() {
-    editing = null;
-  }
-
-  function num(n: number | null | undefined): string {
-    return n == null ? '' : String(n);
-  }
-
-  // Close the editor only when the submit actually succeeded.
-  const enhanceEditor: SubmitFunction = () => async ({ result, update }) => {
-    await update();
-    if (result.type === 'success') closeEditor();
-  };
 </script>
 
 <svelte:head>
-  <title>{project.name} · Rules | Flackyness</title>
+  <title>{project.name}, mute rules · Administration | Flackyness</title>
 </svelte:head>
 
-<div class="mb-8">
-  <a href="/admin/{project.id}" class="text-sm text-link hover:underline">&larr; Back to {project.name}</a>
-  <h1 class="text-2xl font-bold text-fg mt-2">Quarantine rules</h1>
-  <p class="text-muted">
-    Evaluated top-to-bottom; the first matching rule wins. No match falls back to the project's
-    quarantine threshold.
-  </p>
+<h1 class="sr-only">{project.name}, mute rules</h1>
+<ProjectTabs projectId={project.id} value="rules" ruleCount={rules.length} />
+
+{#snippet moveItem(rule: PageData['rules'][number], direction: 'up' | 'down', disabled: boolean)}
+  <form method="POST" action="?/reorder" use:enhance={inPlace}>
+    <input type="hidden" name="ruleId" value={rule.id} />
+    <input type="hidden" name="direction" value={direction} />
+    <button type="submit" class="menu-item" {disabled}>
+      <Icon name={direction === 'up' ? 'arrow-up' : 'arrow-down'} size={15} /> Move {direction}
+    </button>
+  </form>
+{/snippet}
+
+<div class="grid grid-cols-[minmax(0,1fr)] items-start gap-4 {editing ? 'lg:grid-cols-[minmax(0,1fr)_340px]' : ''}">
+  <section class="card p-2 pt-4 md:p-2.5 md:pt-5 {editing ? 'max-lg:order-last' : ''}" aria-labelledby="rules">
+    <div class="px-2.5">
+      <h2 id="rules" class="text-[15px] leading-5 font-medium">Rules</h2>
+      <p class="mt-0.5 text-[13px] text-fg-muted">
+        {rules.length ? 'Read from top to bottom. The first rule that matches a test decides.' : 'No rules yet. Add one to treat some tests differently.'}
+      </p>
+      {#if !inEditor && form?.message}<Alert message={form.message} class="mt-3" />{/if}
+    </div>
+
+    {#if rules.length}
+      <ol class="mt-2">
+        {#each rules as rule, i (rule.id)}
+          <li
+            animate:flip={{ duration: prefersReducedMotion.current ? 0 : 200 }}
+            ondragover={(event) => {
+              if (dragged === null) return;
+              event.preventDefault();
+              over = i;
+            }}
+            ondrop={drop}
+            class="relative flex items-center gap-3 rounded-lg px-2.5 py-2.5 hover:bg-subtle
+              {rule.id === openId ? 'bg-subtle' : ''} {dragged === i ? 'opacity-40' : ''}
+              {over === i && dragged !== null && dragged !== i ? (dragged > i ? 'shadow-[0_-2px_0_var(--ui-link)]' : 'shadow-[0_2px_0_var(--ui-link)]') : ''}"
+          >
+            <span
+              role="presentation"
+              draggable="true"
+              ondragstart={(event) => {
+                dragged = i;
+                if (event.dataTransfer) {
+                  event.dataTransfer.effectAllowed = 'move';
+                  const row = event.currentTarget.closest('li');
+                  if (row) event.dataTransfer.setDragImage(row, 16, 24);
+                }
+              }}
+              ondragend={() => (dragged = over = null)}
+              class="relative z-1 -mx-1 cursor-grab py-1 text-fg-subtle max-md:hidden"
+            >
+              <Icon name="grip-vertical" />
+            </span>
+            <span class="flex size-6 shrink-0 items-center justify-center rounded-full border border-edge text-[11px] font-semibold" aria-hidden="true">{i + 1}</span>
+            <div class="flex min-w-0 flex-1 flex-col md:flex-row md:items-center md:gap-4 {rule.enabled ? '' : 'text-fg-muted'}">
+              <div class="min-w-0 flex-1">
+                <!-- The link covers the whole row, except its own controls. -->
+                <a href="?rule={rule.id}" data-sveltekit-reset="false" class="block truncate text-sm font-medium after:absolute after:inset-0 after:rounded-lg">
+                  {nameOf(rule)}
+                </a>
+                {#if rule.name}<p class="truncate text-[13px] text-fg-muted">{describeRule(rule)}</p>{/if}
+              </div>
+              <span class="text-[13px] font-medium whitespace-nowrap">{describeEffect(rule, fallback.days)}</span>
+            </div>
+            <form method="POST" action="?/toggle" use:enhance={inPlace} class="relative z-1 flex">
+              <input type="hidden" name="ruleId" value={rule.id} />
+              <input type="hidden" name="enabled" value={(!rule.enabled).toString()} />
+              <button type="submit" role="switch" aria-checked={rule.enabled} aria-label="Use the rule {nameOf(rule)}" class="switch"></button>
+            </form>
+            <div class="relative z-1">
+              <RowMenu label="More actions for {nameOf(rule)}">
+                <a href="?rule={rule.id}" data-sveltekit-reset="false" class="menu-item"><Icon name="pencil" size={15} /> Edit</a>
+                {@render moveItem(rule, 'up', i === 0)}
+                {@render moveItem(rule, 'down', i === rules.length - 1)}
+                <button type="button" class="menu-item text-danger-text" onclick={() => (deletingId = rule.id)}>
+                  <Icon name="trash-2" size={15} /> Delete
+                </button>
+              </RowMenu>
+            </div>
+          </li>
+        {/each}
+      </ol>
+    {/if}
+
+    <div class="mx-2.5 mt-2 flex items-center gap-3 border-t border-hair py-3 text-[13px] text-fg-muted">
+      <Icon name="corner-down-right" class="text-fg-subtle" />
+      <p class="flex-1">
+        {#if fallback.enabled}
+          When no rule matches, a test is muted from {fallback.percent}% of problem runs.
+        {:else}
+          Automatic mute is off, so these rules are not used.
+        {/if}
+      </p>
+      <a href="/admin/{project.id}" class="font-medium text-fg hover:underline">{fallback.enabled ? 'Change' : 'Turn it on'}</a>
+    </div>
+  </section>
+
+  {#if editing}
+    {#key openId}
+      <RuleEditor
+        rule={rules[openIndex] ?? null}
+        title={openIndex >= 0 ? `Edit rule ${openIndex + 1}` : 'New rule'}
+        defaultDays={fallback.days}
+        errors={(inEditor && form?.errors) || {}}
+        message={inEditor ? form?.message : undefined}
+        onclose={close}
+        ondelete={() => (deletingId = openId)}
+      />
+    {/key}
+  {/if}
 </div>
 
-{#if (form?.action === 'reorder' || form?.action === 'toggle' || form?.action === 'delete') && form.message}
-  <p class="text-sm text-danger-text mb-3">{form.message}</p>
-{/if}
+<form bind:this={dropForm} method="POST" action="?/reorder" use:enhance={inPlace} hidden>
+  <input type="hidden" name="ruleId" />
+  <input type="hidden" name="to" />
+</form>
 
-<section class="card p-6 max-w-3xl mb-8">
-  <div class="flex items-center justify-between mb-4">
-    <h2 class="text-lg font-semibold text-fg">Rules ({rules.length})</h2>
-    <button type="button" class="pill-btn pill-btn-primary" onclick={openCreate}>+ Add rule</button>
-  </div>
-
-  {#if rules.length === 0}
-    <p class="text-sm text-muted">
-      No rules yet. Tests are quarantined using the project's quarantine threshold until you add one.
-    </p>
-  {:else}
-    <ul class="flex flex-col gap-2">
-      {#each rules as rule, i (rule.id)}
-        <li
-          class="flex items-center gap-3 border border-subtle rounded-lg px-3 py-2"
-          class:opacity-50={!rule.enabled}
-        >
-          <span class="text-xs text-muted w-6 tabular-nums">#{i + 1}</span>
-
-          <div class="flex flex-col leading-none">
-            <form method="POST" action="?/reorder" use:enhance>
-              <input type="hidden" name="ruleId" value={rule.id} />
-              <input type="hidden" name="direction" value="up" />
-              <button
-                type="submit"
-                disabled={i === 0}
-                aria-label="Move up"
-                class="text-fg-muted disabled:opacity-30 disabled:cursor-not-allowed"
-              >▲</button>
-            </form>
-            <form method="POST" action="?/reorder" use:enhance>
-              <input type="hidden" name="ruleId" value={rule.id} />
-              <input type="hidden" name="direction" value="down" />
-              <button
-                type="submit"
-                disabled={i === rules.length - 1}
-                aria-label="Move down"
-                class="text-fg-muted disabled:opacity-30 disabled:cursor-not-allowed"
-              >▼</button>
-            </form>
-          </div>
-
-          <div class="flex-1 min-w-0">
-            {#if rule.name}<span class="text-sm font-medium text-fg block">{rule.name}</span>{/if}
-            <span class="text-sm text-fg block truncate">{describeRule(rule)}</span>
-          </div>
-
-          <span
-            class="text-xs px-2 py-0.5 rounded-full {rule.action === 'exempt'
-              ? 'bg-subtle text-fg-muted'
-              : 'bg-warning-soft text-warning-text'}"
-          >{rule.action}</span>
-
-          <form method="POST" action="?/toggle" use:enhance>
-            <input type="hidden" name="ruleId" value={rule.id} />
-            <input type="hidden" name="enabled" value={(!rule.enabled).toString()} />
-            <button type="submit" class="pill-btn pill-btn-ghost text-xs">
-              {rule.enabled ? 'Disable' : 'Enable'}
-            </button>
-          </form>
-
-          <button type="button" class="pill-btn pill-btn-ghost text-xs" onclick={() => openEdit(rule)}>Edit</button>
-
-          {#if confirmingDelete === rule.id}
-            <form method="POST" action="?/delete" use:enhance class="flex items-center gap-1">
-              <input type="hidden" name="ruleId" value={rule.id} />
-              <span class="text-xs text-danger-text">Delete?</span>
-              <button type="submit" class="pill-btn bg-red-600 text-white text-xs">Yes</button>
-              <button type="button" class="pill-btn pill-btn-ghost text-xs" onclick={() => (confirmingDelete = null)}>No</button>
-            </form>
-          {:else}
-            <button
-              type="button"
-              class="pill-btn pill-btn-ghost text-xs text-danger-text"
-              onclick={() => (confirmingDelete = rule.id)}
-            >Delete</button>
-          {/if}
-        </li>
-      {/each}
-    </ul>
-  {/if}
-</section>
-
-{#if editing !== null}
-  <section class="card p-6 max-w-3xl mb-8">
-    <h2 class="text-lg font-semibold text-fg mb-4">
-      {editing === 'new' ? 'Add rule' : 'Edit rule'}
-    </h2>
-    <form
-      method="POST"
-      action={editing === 'new' ? '?/create' : '?/update'}
-      use:enhance={enhanceEditor}
-      class="flex flex-col gap-4"
-    >
-      {#if editing !== 'new' && editingRule}
-        <input type="hidden" name="ruleId" value={editingRule.id} />
-      {/if}
-
-      <div>
-        <label for="name" class="block text-sm font-medium text-fg mb-1">Name (optional)</label>
-        <input id="name" name="name" type="text" value={editingRule?.name ?? ''} class="w-full border border-subtle rounded-lg px-3 py-2 text-sm" />
-      </div>
-
-      <div class="grid grid-cols-3 gap-3">
-        <div>
-          <label for="selectorBranch" class="block text-sm font-medium text-fg mb-1">Branch glob</label>
-          <input id="selectorBranch" name="selectorBranch" type="text" placeholder="main" value={editingRule?.selectorBranch ?? ''} class="w-full border border-subtle rounded-lg px-3 py-2 text-sm" />
-        </div>
-        <div>
-          <label for="selectorFile" class="block text-sm font-medium text-fg mb-1">File glob</label>
-          <input id="selectorFile" name="selectorFile" type="text" placeholder="*e2e*" value={editingRule?.selectorFile ?? ''} class="w-full border border-subtle rounded-lg px-3 py-2 text-sm" />
-        </div>
-        <div>
-          <label for="selectorTag" class="block text-sm font-medium text-fg mb-1">Tag</label>
-          <input id="selectorTag" name="selectorTag" type="text" value={editingRule?.selectorTag ?? ''} class="w-full border border-subtle rounded-lg px-3 py-2 text-sm" />
-        </div>
-      </div>
-
-      <div>
-        <label for="action" class="block text-sm font-medium text-fg mb-1">Action</label>
-        <select id="action" name="action" bind:value={formAction} class="w-full border border-subtle rounded-lg px-3 py-2 text-sm">
-          <option value="quarantine">Quarantine</option>
-          <option value="exempt">Exempt</option>
-        </select>
-      </div>
-
-      {#if formAction === 'quarantine'}
-        <div>
-          <label for="conditionType" class="block text-sm font-medium text-fg mb-1">Condition</label>
-          <select id="conditionType" name="conditionType" bind:value={formCondition} class="w-full border border-subtle rounded-lg px-3 py-2 text-sm">
-            <option value="flake_rate">Flake rate</option>
-            <option value="consecutive">Consecutive failures</option>
-          </select>
-        </div>
-
-        {#if formCondition === 'flake_rate'}
-          <div class="grid grid-cols-3 gap-3">
-            <div>
-              <label for="flakeThreshold" class="block text-sm font-medium text-fg mb-1">Threshold (0–1)</label>
-              <input id="flakeThreshold" name="flakeThreshold" type="text" value={num(editingRule?.flakeThreshold)} class="w-full border border-subtle rounded-lg px-3 py-2 text-sm" />
-              {#if editErrors.flakeThreshold}<p class="text-xs text-danger-text mt-1">{editErrors.flakeThreshold}</p>{/if}
-            </div>
-            <div>
-              <label for="minRuns" class="block text-sm font-medium text-fg mb-1">Min runs (1–100)</label>
-              <input id="minRuns" name="minRuns" type="text" value={num(editingRule?.minRuns)} class="w-full border border-subtle rounded-lg px-3 py-2 text-sm" />
-              {#if editErrors.minRuns}<p class="text-xs text-danger-text mt-1">{editErrors.minRuns}</p>{/if}
-            </div>
-            <div>
-              <label for="windowDays" class="block text-sm font-medium text-fg mb-1">Window days (1–90)</label>
-              <input id="windowDays" name="windowDays" type="text" value={num(editingRule?.windowDays)} class="w-full border border-subtle rounded-lg px-3 py-2 text-sm" />
-              {#if editErrors.windowDays}<p class="text-xs text-danger-text mt-1">{editErrors.windowDays}</p>{/if}
-            </div>
-          </div>
-        {:else}
-          <div class="grid grid-cols-2 gap-3">
-            <div>
-              <label for="consecutiveFailures" class="block text-sm font-medium text-fg mb-1">Consecutive fails (1–100)</label>
-              <input id="consecutiveFailures" name="consecutiveFailures" type="text" value={num(editingRule?.consecutiveFailures)} class="w-full border border-subtle rounded-lg px-3 py-2 text-sm" />
-              {#if editErrors.consecutiveFailures}<p class="text-xs text-danger-text mt-1">{editErrors.consecutiveFailures}</p>{/if}
-            </div>
-            <div>
-              <label for="windowDays" class="block text-sm font-medium text-fg mb-1">Window days (1–90)</label>
-              <input id="windowDays" name="windowDays" type="text" value={num(editingRule?.windowDays)} class="w-full border border-subtle rounded-lg px-3 py-2 text-sm" />
-              {#if editErrors.windowDays}<p class="text-xs text-danger-text mt-1">{editErrors.windowDays}</p>{/if}
-            </div>
-          </div>
-        {/if}
-
-        <div class="max-w-xs">
-          <label for="ttlDays" class="block text-sm font-medium text-fg mb-1">Quarantine TTL days (1–365, optional)</label>
-          <input id="ttlDays" name="ttlDays" type="text" value={num(editingRule?.ttlDays)} class="w-full border border-subtle rounded-lg px-3 py-2 text-sm" />
-          {#if editErrors.ttlDays}<p class="text-xs text-danger-text mt-1">{editErrors.ttlDays}</p>{/if}
-        </div>
-      {/if}
-
-      <label class="flex items-center gap-2 text-sm text-fg">
-        <input type="checkbox" name="enabled" checked={editingRule?.enabled ?? true} />
-        Enabled
-      </label>
-
-      {#if editErrors.action}<p class="text-sm text-danger-text">{editErrors.action}</p>{/if}
-      {#if editErrors.conditionType}<p class="text-sm text-danger-text">{editErrors.conditionType}</p>{/if}
-      {#if (form?.action === 'create' || form?.action === 'update') && form.message}
-        <p class="text-sm text-danger-text">{form.message}</p>
-      {/if}
-
-      <div class="flex gap-2">
-        <button type="submit" class="pill-btn pill-btn-primary">
-          {editing === 'new' ? 'Create rule' : 'Save rule'}
-        </button>
-        <button type="button" class="pill-btn pill-btn-ghost" onclick={closeEditor}>Cancel</button>
-      </div>
-    </form>
-  </section>
+{#if deleting}
+  <ConfirmDialog
+    title="Delete this rule?"
+    text="{nameOf(deleting)}. Tests that it muted stay muted until their time is over."
+    confirm="Delete rule"
+    action="?/delete"
+    fields={{ ruleId: deleting.id }}
+    error={form?.action === 'delete' ? form.message : undefined}
+    onclose={() => (deletingId = null)}
+  />
 {/if}

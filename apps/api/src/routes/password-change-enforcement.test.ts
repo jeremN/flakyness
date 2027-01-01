@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
 import { eq, inArray } from 'drizzle-orm';
 import { db, users, teams, projects } from '../db';
+import { VERSION } from '../version';
 import { SESSION_COOKIE } from '../services/auth/session';
 import { withAdvisoryLock, GLOBAL_ADMIN_LOCK_KEY } from '../test-support/advisory-lock';
 import { clearMustChangePassword } from '../test-support/onboard-provisioned-user';
@@ -425,7 +426,7 @@ describeEnforcement('mustChangePassword enforcement', () => {
       // against a route that had simply been broken.
       const res = await app.request('/api/v1');
       expect(res.status).toBe(200);
-      expect(await res.json()).toEqual({ name: 'Flackyness API', version: '0.0.1' });
+      expect(await res.json()).toEqual({ name: 'Flackyness API', version: VERSION });
     });
 
     it('admin user CRUD: GET /api/v1/admin/users — a SEPARATE router mount', async () => {

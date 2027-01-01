@@ -1,0 +1,17 @@
+# Keeps secrets and host build output out of the image build context. Without
+# this, `COPY apps/api/ apps/api/` in a working clone overwrites the image's
+# own node_modules with the host's.
+.git
+**/node_modules
+**/dist
+**/build
+**/.svelte-kit
+**/coverage
+**/reports
+**/.stryker-tmp
+**/playwright-report
+**/test-results
+**/.auth
+**/.artifacts
+**/.env
+**/.env.*

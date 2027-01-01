@@ -1,0 +1,96 @@
+# Flackyness: install from the published images, without cloning the repository.
+# Guide: docs/GETTING_STARTED.md, "Production Deployment".
+#
+# Needs a `.env` file beside it with FLACKYNESS_VERSION, DB_PASSWORD,
+# ADMIN_TOKEN and READ_TOKEN. To build from source instead, use the
+# docker-compose.yml at the repository root, which also explains the network
+# and proxy settings below in detail.
+name: flackyness
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: flackyness
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d flackyness"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - flackyness
+
+  # Applies pending migrations, then exits. The API starts only if it succeeds,
+  # so an upgrade is: change FLACKYNESS_VERSION, then `docker compose up -d`.
+  migrate:
+    image: ghcr.io/jeremn/flakyness/api:${FLACKYNESS_VERSION:?FLACKYNESS_VERSION is required, for example 0.1.0}
+    command: ["node", "apps/api/dist/migrate.js"]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://postgres:${DB_PASSWORD}@postgres:5432/flackyness
+    healthcheck:
+      disable: true
+    networks:
+      - flackyness
+
+  api:
+    image: ghcr.io/jeremn/flakyness/api:${FLACKYNESS_VERSION}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: postgres://postgres:${DB_PASSWORD}@postgres:5432/flackyness
+      DASHBOARD_URL: ${ORIGIN:-http://localhost:3000}
+      # Links to the dashboard in webhook notifications.
+      DASHBOARD_BASE_URL: ${ORIGIN:-http://localhost:3000}
+      ADMIN_TOKEN: ${ADMIN_TOKEN:?ADMIN_TOKEN is required}
+      READ_TOKEN: ${READ_TOKEN:?READ_TOKEN is required}
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
+      # The dashboard's fixed address below, never the whole subnet.
+      TRUSTED_PROXY_IPS: ${TRUSTED_PROXY_IPS:-172.28.0.10}
+    ports:
+      - "${API_PUBLISH:-8080}:8080"
+    networks:
+      - flackyness
+
+  dashboard:
+    image: ghcr.io/jeremn/flakyness/dashboard:${FLACKYNESS_VERSION}
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      PUBLIC_API_URL: http://api:8080
+      # The URL people open in their browser. A wrong value makes every form
+      # submission fail with 403.
+      ORIGIN: ${ORIGIN:-http://localhost:3000}
+      # Set to true once the dashboard is served over https, and only then.
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      READ_TOKEN: ${READ_TOKEN}
+      DASHBOARD_TRUSTED_PROXY_IPS: ${DASHBOARD_TRUSTED_PROXY_IPS:-}
+    ports:
+      - "${DASHBOARD_PUBLISH:-3000}:3000"
+    networks:
+      flackyness:
+        ipv4_address: 172.28.0.10
+
+networks:
+  flackyness:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.28.0.0/16
+
+volumes:
+  postgres_data:

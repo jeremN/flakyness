@@ -33,8 +33,8 @@ A self-hosted flaky test tracking system for CI/CD pipelines. Collect, analyze, 
 
 1. **Clone and install dependencies**
    ```bash
-   git clone https://github.com/yourusername/flackyness.git
-   cd flackyness
+   git clone https://github.com/jeremN/flakyness.git
+   cd flakyness
    pnpm install
    ```
 
@@ -70,7 +70,10 @@ A self-hosted flaky test tracking system for CI/CD pipelines. Collect, analyze, 
 
 ### Production Deployment (Docker)
 
-Build and run the full stack with Docker:
+Each release publishes Docker images, so a server needs only
+[`deploy/docker-compose.yml`](deploy/docker-compose.yml) and a `.env` file.
+Follow [Production Deployment](docs/GETTING_STARTED.md#production-deployment)
+for the exact commands. To build the images from a clone instead:
 
 ```bash
 # .env needs DB_PASSWORD and ADMIN_TOKEN (openssl rand -hex 32 for each)

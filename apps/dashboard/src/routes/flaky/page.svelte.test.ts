@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
+vi.mock('$app/state', () => ({ page: { url: new URL('http://localhost/flaky') } }));
 vi.mock('$app/forms', () => ({ enhance: () => ({ destroy() {} }) }));
 import { render } from 'vitest-browser-svelte';
 import { page } from 'vitest/browser';

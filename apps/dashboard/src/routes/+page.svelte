@@ -1,257 +1,84 @@
 <script lang="ts">
   import type { PageData } from './$types';
-  import Chart from '#lib/components/Chart.svelte';
+  import { invalidateAll } from '$app/navigation';
   import ErrorState from '#lib/components/ErrorState.svelte';
-  import { invalidateAll, goto } from '$app/navigation';
-  import { formatDateTime, trendTooltipLabel } from '#lib/format.js';
-  import type { EChartsOption } from 'echarts';
+  import Icon from '#lib/components/Icon.svelte';
+  import AttentionList from '#lib/components/home/AttentionList.svelte';
+  import DailyProblems from '#lib/components/home/DailyProblems.svelte';
+  import HealthSummary from '#lib/components/home/HealthSummary.svelte';
+  import LatestRuns from '#lib/components/home/LatestRuns.svelte';
+  import WaitingForReport from '#lib/components/home/WaitingForReport.svelte';
 
   interface Props {
     data: PageData;
   }
 
   let { data }: Props = $props();
-
-  // Chart configuration for flake rate trend - updated for light theme
-  const chartOptions: EChartsOption = $derived(data.trendData ? {
-    tooltip: {
-      trigger: 'axis',
-      backgroundColor: '#fff',
-      borderColor: '#e5e7eb',
-      textStyle: { color: '#1f2937' },
-      formatter: (params: unknown) => {
-        const p = params as Array<{ name: string; value: number | null }>;
-        // A gap day (`value: null` — no runs, not "0% flaky") must not
-        // render as "null%"; say so honestly instead. See
-        // plans/028-honest-visible-trends.md.
-        const value = p[0]?.value ?? null;
-        return `${p[0].name}<br/>Flake Rate: <b>${trendTooltipLabel(value)}</b>`;
-      },
-    },
-    grid: {
-      left: '3%',
-      right: '4%',
-      bottom: '3%',
-      top: '10%',
-      containLabel: true,
-    },
-    xAxis: {
-      type: 'category',
-      data: data.trendData.days,
-      boundaryGap: false,
-      axisLine: { lineStyle: { color: '#e5e7eb' } },
-      axisLabel: { color: '#6b7280' },
-    },
-    yAxis: {
-      type: 'value',
-      axisLabel: {
-        formatter: '{value}%',
-        color: '#6b7280',
-      },
-      axisLine: { show: false },
-      splitLine: { lineStyle: { color: '#f3f4f6' } },
-      min: 0,
-    },
-    series: [
-      {
-        name: 'Flake Rate',
-        type: 'line',
-        smooth: true,
-        symbol: 'circle',
-        symbolSize: 8,
-        // `connectNulls` is deliberately left at its default (false): a
-        // no-run day is `null` in `rates` (see apps/api/src/routes/projects.ts
-        // `/:id/trend`), and the line must break across it rather than
-        // bridge the gap — a connected line would re-tell the same "0%"
-        // lie this endpoint was fixed to stop telling.
-        lineStyle: {
-          color: '#f97316',
-          width: 3,
-        },
-        itemStyle: {
-          color: '#f97316',
-          borderColor: '#fff',
-          borderWidth: 2,
-        },
-        areaStyle: {
-          color: {
-            type: 'linear',
-            x: 0,
-            y: 0,
-            x2: 0,
-            y2: 1,
-            colorStops: [
-              { offset: 0, color: 'rgba(249, 115, 22, 0.2)' },
-              { offset: 1, color: 'rgba(249, 115, 22, 0.02)' },
-            ],
-          },
-        },
-        data: data.trendData.rates,
-      },
-    ],
-  } : {});
-
-  const statCards = $derived(data.stats ? [
-    { label: 'Active Flaky Tests', value: data.stats.activeFlakyTests, icon: '⚡', color: 'orange' },
-    { label: 'Resolved This Week', value: data.stats.resolvedThisWeek, icon: '✓', color: 'green' },
-    { label: 'Total Test Runs', value: data.stats.totalRuns, icon: '🧪', color: 'blue' },
-    { label: 'Total Tests Tracked', value: data.stats.totalTests, icon: '📊', color: 'purple' },
-  ] : []);
 </script>
 
 <svelte:head>
   <title>Overview | Flackyness</title>
 </svelte:head>
 
-<!-- Header -->
-<div class="mb-8">
-  <h1 class="text-2xl font-bold text-gray-900 mb-1">Dashboard Overview</h1>
-  {#if data.stats}
-    <p class="text-muted">Project: {data.stats.project.name}</p>
-  {/if}
-</div>
+<h1 class="sr-only">Overview</h1>
 
-{#if !data.stats}
-  <div class="card p-12 flex flex-col items-center justify-center text-center">
-    <div class="icon-circle icon-circle-purple mb-4 w-16 h-16 text-2xl">📭</div>
-    <h3 class="text-lg font-semibold text-gray-900 mb-2">No Projects Found</h3>
-    <p class="text-muted">Start by sending some test reports to your Flackyness API.</p>
-  </div>
+{#if !data.selectedProject}
+  {#if !data.apiError}
+    <section class="card mx-auto flex max-w-[660px] flex-col items-center px-6 py-14 text-center">
+      <span class="mb-3 flex size-11 items-center justify-center rounded-xl bg-subtle text-fg-muted">
+        <Icon name="folder" size={20} />
+      </span>
+      <h2 class="text-base font-medium">No projects yet</h2>
+      <p class="mt-1 text-[13px] text-fg-muted">A project collects the test reports of one repository.</p>
+      {#if data.user?.isGlobalAdmin}
+        <a href="/admin/new" class="pill-btn pill-btn-primary mt-4">Create a project</a>
+      {/if}
+    </section>
+  {/if}
+{:else if !data.health}
+  <section class="card">
+    <ErrorState message="Couldn't load the health of this project." onRetry={() => invalidateAll()} />
+  </section>
+{:else if !data.health.lastRunAt}
+  <WaitingForReport project={data.selectedProject} minRuns={data.health.minRuns} canManage={data.canManage} />
 {:else}
-  <!-- Stats Cards -->
-  <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-    {#each statCards as stat}
-      <div class="card p-6">
-        <div class="flex items-start justify-between mb-4">
-          <div class="icon-circle icon-circle-{stat.color}">
-            {stat.icon}
-          </div>
-        </div>
-        <div class="text-3xl font-bold text-gray-900 mb-1">{stat.value}</div>
-        <div class="text-sm text-muted">{stat.label}</div>
-      </div>
-    {/each}
-  </div>
+  <div class="grid items-start gap-3 md:gap-4 xl:grid-cols-[minmax(0,1fr)_300px]">
+    <div class="flex min-w-0 flex-col gap-3 md:gap-4">
+      <HealthSummary health={data.health} now={data.now} />
+      <!-- Keyed: an open filter or an undo message belongs to one project. -->
+      {#key data.selectedProject.id}
+        {#if data.health.totalTests > 0}
+          <AttentionList health={data.health} projectId={data.selectedProject.id} canMute={data.canManage} />
+        {/if}
+      {/key}
+    </div>
 
-  <!-- Flake Rate Trend Chart -->
-  {#if data.trendData}
-    <div class="card p-6 mb-8">
-      <h2 class="text-sm font-semibold text-muted uppercase tracking-wider mb-4">Flake Rate Trend (7 Days)</h2>
-      <Chart options={chartOptions} height="280px" />
+    <div class="grid min-w-0 gap-3 md:grid-cols-2 md:gap-4 xl:grid-cols-1">
+      <DailyProblems daily={data.health.daily} />
+      {#if data.recentRuns}
+        <LatestRuns runs={data.recentRuns} projectId={data.selectedProject.id} now={data.now} />
+      {:else}
+        <section class="card">
+          <ErrorState message="Couldn't load the latest runs." onRetry={() => invalidateAll()} />
+        </section>
+      {/if}
+      {#if data.health.muted.total > 0}
+        <a
+          href="/flaky?status=ignored&project={data.selectedProject.id}"
+          class="card flex items-center gap-3 px-4 py-3.5 hover:bg-subtle"
+        >
+          <Icon name="bell-off" class="text-fg-muted" />
+          <span class="min-w-0 flex-1">
+            <span class="block text-[13px] font-medium">
+              {data.health.muted.total === 1 ? '1 test is muted' : `${data.health.muted.total} tests are muted`}
+            </span>
+            {#if data.health.muted.total === 1}
+              <span class="block truncate text-xs text-fg-muted">{data.health.muted.firstName}</span>
+            {/if}
+          </span>
+          <Icon name="chevron-right" size={15} class="text-fg-subtle" />
+        </a>
+      {/if}
     </div>
-  {:else if data.partialFailure}
-    <div class="card p-6 mb-8">
-      <h2 class="text-sm font-semibold text-muted uppercase tracking-wider mb-4">Flake Rate Trend (7 Days)</h2>
-      <ErrorState message="Couldn't load the flake-rate trend." onRetry={() => invalidateAll()} />
-    </div>
-  {/if}
-
-  <!-- Flaky Tests Preview -->
-  <div class="card p-6 mb-8">
-    <div class="flex justify-between items-center mb-4">
-      <h2 class="text-sm font-semibold text-muted uppercase tracking-wider">Top Flaky Tests</h2>
-      <a href="/flaky?project={data.stats.project.id}" class="pill-btn pill-btn-ghost text-sm">
-        View All
-      </a>
-    </div>
-    
-    {#if data.flakyTests.length === 0}
-      <div class="text-center py-8 text-muted">
-        <span class="text-3xl mb-2 block">🎉</span>
-        No flaky tests detected!
-      </div>
-    {:else}
-      <div class="overflow-x-auto">
-        <table class="w-full">
-          <thead>
-            <tr class="text-left text-xs text-muted uppercase tracking-wider border-b border-subtle-light">
-              <th class="py-3 px-4 font-medium">Test Name</th>
-              <th class="py-3 px-4 font-medium">File</th>
-              <th class="py-3 px-4 font-medium">Flake Rate</th>
-              <th class="py-3 px-4 font-medium">Last Seen</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-gray-100">
-            {#each data.flakyTests.slice(0, 5) as test}
-              <tr class="hover:bg-gray-50 transition-colors">
-                <td class="py-4 px-4 max-w-xs">
-                  <a href="/tests/{encodeURIComponent(test.testName)}?project={data.stats?.project.id}" 
-                     class="text-purple-600 hover:text-purple-700 font-medium hover:underline">
-                    {test.testName}
-                  </a>
-                </td>
-                <td class="py-4 px-4 text-muted font-mono text-sm">
-                  {test.testFile}
-                </td>
-                <td class="py-4 px-4">
-                  <span class="badge badge-orange">
-                    {(parseFloat(test.flakeRate) * 100).toFixed(1)}%
-                  </span>
-                </td>
-                <td class="py-4 px-4 text-muted text-sm">{formatDateTime(test.lastSeen)}</td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
-      </div>
-    {/if}
-  </div>
-
-  <!-- Recent Runs -->
-  <div class="card p-6">
-    <div class="flex justify-between items-center mb-4">
-      <h2 class="text-sm font-semibold text-muted uppercase tracking-wider">Recent Test Runs</h2>
-      <a href="/runs?project={data.stats.project.id}" class="pill-btn pill-btn-ghost text-sm">
-        View All
-      </a>
-    </div>
-    
-    {#if data.recentRuns.length === 0}
-      <div class="text-center py-8 text-muted">
-        No test runs yet.
-      </div>
-    {:else}
-      <div class="overflow-x-auto">
-        <table class="w-full">
-          <thead>
-            <tr class="text-left text-xs text-muted uppercase tracking-wider border-b border-subtle-light">
-              <th class="py-3 px-4 font-medium">Branch</th>
-              <th class="py-3 px-4 font-medium">Commit</th>
-              <th class="py-3 px-4 font-medium">Total</th>
-              <th class="py-3 px-4 font-medium">Passed</th>
-              <th class="py-3 px-4 font-medium">Failed</th>
-              <th class="py-3 px-4 font-medium">Flaky</th>
-              <th class="py-3 px-4 font-medium">Date</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-gray-100">
-            {#each data.recentRuns as run}
-              <tr
-                class="hover:bg-gray-50 transition-colors cursor-pointer"
-                onclick={() => goto(`/runs/${run.id}?project=${data.stats?.project.id ?? ''}`)}
-              >
-                <td class="py-4 px-4 font-mono text-sm font-medium">{run.branch}</td>
-                <td class="py-4 px-4 font-mono text-sm text-muted">
-                  <a href="/runs/{run.id}?project={data.stats?.project.id ?? ''}" class="hover:underline">
-                    {run.commitSha.slice(0, 7)}
-                  </a>
-                </td>
-                <td class="py-4 px-4 font-medium">{run.totalTests}</td>
-                <td class="py-4 px-4">
-                  <span class="badge badge-green">{run.passed}</span>
-                </td>
-                <td class="py-4 px-4">
-                  <span class="badge badge-red">{run.failed}</span>
-                </td>
-                <td class="py-4 px-4">
-                  <span class="badge badge-orange">{run.flaky}</span>
-                </td>
-                <td class="py-4 px-4 text-muted text-sm">{formatDateTime(run.createdAt)}</td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
-      </div>
-    {/if}
   </div>
 {/if}

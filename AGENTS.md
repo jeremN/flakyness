@@ -88,6 +88,10 @@ SvelteKit dashboard. Deep context: `.agent/CONTEXT.md`. API contract:
   a plugin added to `vite.config.ts` only is invisible to these tests.
 - **Tailwind v4 is CSS-first**: config lives in `apps/dashboard/src/app.css`
   (`@import 'tailwindcss'`); do not create a `tailwind.config.js`.
+- **Dashboard colours are roles, never palette classes.** `app.css` defines
+  them once for light and dark (`bg-surface`, `text-fg-muted`,
+  `text-danger-text`…). A raw `bg-white` or `text-gray-600` breaks dark mode.
+  Icons are in `src/lib/icons.ts`, drawn by `Icon.svelte`.
 - **Playwright report shape**: real reporter output nests attempts under
   `suites[].specs[].tests[].results[]` — see `apps/api/src/parsers/`.
 - **`POST /api/v1/reports` returns `201` before flakiness is recomputed.**

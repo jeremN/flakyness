@@ -32,3 +32,18 @@ export function withQueryParam(
   const qs = params.toString();
   return qs ? `${url.pathname}?${qs}` : url.pathname;
 }
+
+// Where switching to another project leads from `url`. A run, a test and a
+// project's settings belong to one project, so these pages lead to the list
+// (or the home page) of the new one instead of to a page it does not have.
+export function projectSwitchHref(url: Pick<URL, 'pathname' | 'search'>, projectId: string): string {
+  const path = url.pathname;
+  const pathname = path.startsWith('/runs/')
+    ? '/runs'
+    : path.startsWith('/tests/')
+      ? '/flaky'
+      : path.startsWith('/admin')
+        ? '/'
+        : path;
+  return withQueryParam({ pathname, search: url.search }, 'project', projectId);
+}

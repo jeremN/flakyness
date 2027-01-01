@@ -17,7 +17,7 @@
 </svelte:head>
 
 {#if data.projectId}
-  <a href="/runs?project={data.projectId}" class="inline-flex items-center gap-2 text-muted hover:text-gray-900 mb-6 transition-colors text-sm font-medium">
+  <a href="/runs?project={data.projectId}" class="inline-flex items-center gap-2 text-muted hover:text-fg mb-6 transition-colors text-sm font-medium">
     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
       <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
     </svg>
@@ -28,7 +28,7 @@
 {#if !data.projectId}
   <div class="card p-12 flex flex-col items-center justify-center text-center">
     <div class="icon-circle icon-circle-purple mb-4 w-16 h-16 text-2xl">📭</div>
-    <h3 class="text-lg font-semibold text-gray-900 mb-2">No Project Selected</h3>
+    <h3 class="text-lg font-semibold text-fg mb-2">No Project Selected</h3>
     <p class="text-muted">Select a project to view this run.</p>
   </div>
 {:else if data.loadFailed}
@@ -43,7 +43,7 @@
   <div class="mb-8">
     <div class="flex items-start justify-between gap-4 flex-wrap">
       <div>
-        <h1 class="text-2xl font-bold text-gray-900 mb-1">
+        <h1 class="text-2xl font-bold text-fg mb-1">
           <span class="badge badge-purple font-mono">{run.branch}</span>
           <span class="font-mono text-muted text-lg ml-2">{run.commitSha.slice(0, 7)}</span>
         </h1>
@@ -78,12 +78,12 @@
   {#if data.runDetail.results.length === 0}
     <div class="card p-12 flex flex-col items-center justify-center text-center">
       <div class="icon-circle icon-circle-green mb-4 w-16 h-16 text-2xl">🎉</div>
-      <h3 class="text-lg font-semibold text-gray-900 mb-2">No failures on this run</h3>
+      <h3 class="text-lg font-semibold text-fg mb-2">No failures on this run</h3>
       <p class="text-muted">🎉 — all {run.passed} tests passed.</p>
     </div>
   {:else}
-    <div class="card overflow-hidden">
-      <div class="p-4 border-b border-subtle-light bg-gray-50">
+    <div class="card overflow-x-auto">
+      <div class="p-4 border-b border-subtle-light bg-subtle">
         <h2 class="text-sm font-semibold text-muted uppercase tracking-wider">
           {showingAll ? 'All Results' : 'Failures & Flaky Results'}
         </h2>
@@ -99,9 +99,9 @@
             <th class="py-3 px-4 font-medium">Retries</th>
           </tr>
         </thead>
-        <tbody class="divide-y divide-gray-100">
+        <tbody class="divide-y divide-hair">
           {#each data.runDetail.results as result, i (result.testName + i)}
-            <tr class="hover:bg-gray-50 transition-colors">
+            <tr class="hover:bg-subtle transition-colors">
               <td class="py-4 px-4">
                 <span class="badge {statusBadgeClass(result.status)} uppercase">
                   {result.status}
@@ -118,21 +118,21 @@
               <td class="py-4 px-4 text-muted">{result.retryCount ?? 0}</td>
             </tr>
             {#if result.failureDetail || result.errorMessage}
-              <tr class="bg-red-50">
+              <tr class="bg-danger-soft">
                 <td colspan="5" class="py-3 px-4">
                   {#if result.failureDetail}
                     {#each result.failureDetail.errors as err, ei (ei)}
                       <div class="mb-2 last:mb-0">
                         {#if err.message || err.value}
-                          <p class="text-red-600 text-xs font-mono whitespace-pre-wrap">{err.message || err.value}</p>
+                          <p class="text-danger-text text-xs font-mono whitespace-pre-wrap">{err.message || err.value}</p>
                         {/if}
                         {#if err.snippet}
-                          <pre class="text-red-600 text-xs font-mono whitespace-pre-wrap mt-1">{err.snippet}</pre>
+                          <pre class="text-danger-text text-xs font-mono whitespace-pre-wrap mt-1">{err.snippet}</pre>
                         {/if}
                         {#if err.stack}
                           <details class="mt-1">
                             <summary class="text-xs text-muted cursor-pointer">Stack trace</summary>
-                            <pre class="text-red-600 text-xs font-mono whitespace-pre-wrap mt-1">{err.stack}</pre>
+                            <pre class="text-danger-text text-xs font-mono whitespace-pre-wrap mt-1">{err.stack}</pre>
                           </details>
                         {/if}
                       </div>
@@ -162,13 +162,13 @@
                       </div>
                     {/if}
                   {:else}
-                    <pre class="text-red-600 text-xs font-mono whitespace-pre-wrap">{result.errorMessage}</pre>
+                    <pre class="text-danger-text text-xs font-mono whitespace-pre-wrap">{result.errorMessage}</pre>
                   {/if}
                 </td>
               </tr>
             {/if}
             {#if result.annotations && result.annotations.length > 0}
-              <tr class="bg-gray-50">
+              <tr class="bg-subtle">
                 <td colspan="5" class="py-2 px-4">
                   <div class="flex flex-col gap-1 text-xs text-muted">
                     {#each result.annotations as annotation}

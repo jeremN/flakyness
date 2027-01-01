@@ -128,8 +128,8 @@ describeWithDb('Projects API Integration Tests', () => {
   describe('malformed project id → 400 (shared uuid guard)', () => {
     it('rejects a non-UUID id with 400 and the standard error on every id-guarded endpoint', async () => {
       // The guard exists on every endpoint but is only asserted on /quarantine
-      // and /runs/:runId today. These five share the identical guard, untested.
-      for (const path of ['stats', 'flaky-tests', 'runs', 'analysis', 'trend']) {
+      // and /runs/:runId today. These six share the identical guard, untested.
+      for (const path of ['stats', 'flaky-tests', 'runs', 'analysis', 'trend', 'health']) {
         const res = await app.request(`/api/v1/projects/not-a-uuid/${path}`);
         expect(res.status, `${path} must 400 on a malformed id`).toBe(400);
         expect((await res.json()).error).toBe('Invalid project ID format');
@@ -858,6 +858,98 @@ describeWithDb('Projects API Integration Tests', () => {
           isFlaky: true, verdict: 'flaky',
           consecutiveFailures: 0, unstableCommits: 1, totalCommits: 3,
         });
+      } finally {
+        await app.request(`/api/v1/admin/projects/${project.id}`, { method: 'DELETE', headers: auth });
+      }
+    });
+  });
+
+  describe('GET /api/v1/projects/:id/health', () => {
+    it('says nothing is known about a project without runs', async () => {
+      const auth = { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' };
+      const createRes = await app.request('/api/v1/admin/projects', {
+        method: 'POST', headers: auth, body: JSON.stringify({ name: `health-empty-${randomUUID()}` }),
+      });
+      const { project } = await createRes.json();
+      try {
+        const res = await app.request(`/api/v1/projects/${project.id}/health`);
+        expect(res.status).toBe(200);
+        const body = await res.json();
+        expect(body).toMatchObject({
+          windowDays: 14, minRuns: 3, defaultBranch: 'main', lastRunAt: null, totalTests: 0,
+          attention: [], muted: { total: 0, firstName: null },
+        });
+        expect(body.daily).toHaveLength(14);
+        expect(body.daily.every((d: any) => d.runs === 0 && d.failed === null && d.retried === null)).toBe(true);
+      } finally {
+        await app.request(`/api/v1/admin/projects/${project.id}`, { method: 'DELETE', headers: auth });
+      }
+    });
+
+    it('returns 404 for an unknown project', async () => {
+      const res = await app.request(`/api/v1/projects/${randomUUID()}/health`);
+      expect(res.status).toBe(404);
+    });
+
+    it('lists the broken test first with its error, and drops a test once it is muted', async () => {
+      const auth = { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' };
+      const createRes = await app.request('/api/v1/admin/projects', {
+        method: 'POST', headers: auth, body: JSON.stringify({ name: `health-${randomUUID()}` }),
+      });
+      const { project, token } = await createRes.json();
+      try {
+        for (const n of [1, 2, 3]) {
+          const attempt = (status: string, retry = 0, message?: string) => ({
+            workerIndex: 0, status, duration: 1, retry, startTime: `2026-07-15T10:00:0${n}.000Z`,
+            ...(message ? { errors: [{ message }], error: { message } } : {}),
+          });
+          const retried = n === 2 ? [attempt('failed', 0, 'late'), attempt('passed', 1)] : [attempt('passed')];
+          const ingest = await app.request(`/api/v1/reports?branch=main&commit=health${n}&wait=true`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              config: {},
+              suites: [{
+                title: 's',
+                file: 's.spec.ts',
+                specs: [
+                  { title: 'retried', ok: true, tests: [{ results: retried }] },
+                  { title: 'broken', ok: false, tests: [{ results: [attempt('failed', 0, `boom ${n}\nstack`)] }] },
+                  { title: 'fine', ok: true, tests: [{ results: [attempt('passed')] }] },
+                ],
+              }],
+            }),
+          });
+          expect(ingest.status).toBe(201);
+        }
+        const health = async () => (await app.request(`/api/v1/projects/${project.id}/health`)).json();
+
+        const before = await health();
+        expect(before.totalTests).toBe(3);
+        expect(before.lastRunAt).not.toBeNull();
+        expect(before.counts).toEqual({ broken: 1, failing: 0, flaky: 1, healthy: 1, 'insufficient-data': 0 });
+        expect(before.attentionCounts).toEqual({ broken: 1, failing: 0, flaky: 1 });
+        expect(before.attention.map((t: any) => t.verdict)).toEqual(['broken', 'flaky']);
+        const [broken, flaky] = before.attention;
+        expect(broken).toMatchObject({
+          consecutiveFailures: 3, recent: ['failed', 'failed', 'failed'], lastError: 'boom 3',
+        });
+        expect(broken.failingSince).not.toBeNull();
+        expect(flaky).toMatchObject({ unstableCommits: 1, totalCommits: 3, recent: ['passed', 'flaky', 'passed'] });
+        expect(before.daily.at(-1)).toMatchObject({ runs: 3, failed: 3, retried: 1 });
+
+        expect(broken.flakyTestId).toEqual(expect.any(String));
+        const mute = await app.request(`/api/v1/tests/flaky/${broken.flakyTestId}`, {
+          method: 'PATCH', headers: auth, body: JSON.stringify({ status: 'ignored' }),
+        });
+        expect(mute.status).toBe(200);
+
+        const after = await health();
+        expect(after.attention.map((t: any) => t.verdict)).toEqual(['flaky']);
+        expect(after.attentionCounts.broken).toBe(0);
+        // Muting hides the test from the to-do list; it does not fix it.
+        expect(after.counts.broken).toBe(1);
+        expect(after.muted).toEqual({ total: 1, firstName: broken.testName });
       } finally {
         await app.request(`/api/v1/admin/projects/${project.id}`, { method: 'DELETE', headers: auth });
       }

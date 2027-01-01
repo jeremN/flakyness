@@ -1,4 +1,5 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+vi.mock('$app/state', () => ({ page: { url: new URL('http://localhost/analysis') } }));
 import { render } from 'vitest-browser-svelte';
 import { page } from 'vitest/browser';
 import Page from './+page.svelte';
@@ -16,6 +17,7 @@ const base = {
   apiError: null,
   days: 14,
   threshold: 0.05,
+  query: '',
   user: null,
   teams: [],
   activeTeam: null,
@@ -54,5 +56,23 @@ describe('analysis/+page', () => {
     await expect.element(page.getByText('Broken', { exact: true })).toBeInTheDocument();
     await expect.element(page.getByText('Last 3 results on main failed')).toBeInTheDocument();
     await expect.element(page.getByText(/1 Broken · 1 Healthy/)).toBeInTheDocument();
+  });
+
+  it('filters by name or file, and says so when nothing matches', async () => {
+    const row = (testName: string, testFile: string) => ({
+      testName, testFile, totalRuns: 5, passCount: 5, failCount: 0, flakyCount: 0, flakeRate: 0, isFlaky: false,
+      lastSeen: '2026-03-15T10:00:00Z', verdict: 'healthy' as const,
+      unstableCommits: 0, totalCommits: 5, consecutiveFailures: 0,
+    });
+    const analysis = {
+      allTests: [row('adds an item', 'cart.spec.ts'), row('signs in', 'auth.spec.ts')],
+      flakyTests: [], threshold: 0.05, windowDays: 14, defaultBranch: 'main',
+    };
+    const screen = await render(Page, { props: { data: { ...base, query: 'CART', currentProject: project, analysis } } });
+    await expect.element(page.getByRole('link', { name: 'adds an item' })).toBeInTheDocument();
+    await expect.element(page.getByRole('link', { name: 'signs in' })).not.toBeInTheDocument();
+
+    await screen.rerender({ data: { ...base, query: 'nope', currentProject: project, analysis } });
+    await expect.element(page.getByText('No test matches “nope”')).toBeInTheDocument();
   });
 });

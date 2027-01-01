@@ -78,13 +78,13 @@
 </svelte:head>
 
 <div class="mb-8">
-  <a href="/admin" class="text-sm text-purple-600 hover:underline">&larr; Back to admin</a>
-  <h1 class="text-2xl font-bold text-gray-900 mt-2">Users</h1>
+  <a href="/admin" class="text-sm text-link hover:underline">&larr; Back to admin</a>
+  <h1 class="text-2xl font-bold text-fg mt-2">Users</h1>
   <p class="text-muted">Manage user accounts, global admin access, and passwords.</p>
 </div>
 
 {#if form?.error}
-  <div role="alert" class="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 mb-6 max-w-2xl">
+  <div role="alert" class="rounded-lg border border-edge bg-danger-soft px-4 py-3 text-sm text-danger-text mb-6 max-w-2xl">
     {form.error}
   </div>
 {/if}
@@ -101,10 +101,10 @@
 
 <!-- Create user -->
 <section class="card p-6 max-w-lg mb-8">
-  <h2 class="text-lg font-semibold text-gray-900 mb-4">Create user</h2>
+  <h2 class="text-lg font-semibold text-fg mb-4">Create user</h2>
   <form method="POST" action="?/create" use:enhance class="flex flex-col gap-3">
     <div>
-      <label for="email" class="block text-sm font-medium text-gray-700 mb-1">Email</label>
+      <label for="email" class="block text-sm font-medium text-fg mb-1">Email</label>
       <input
         id="email"
         name="email"
@@ -114,7 +114,7 @@
       />
     </div>
     <div>
-      <label for="displayName" class="block text-sm font-medium text-gray-700 mb-1">
+      <label for="displayName" class="block text-sm font-medium text-fg mb-1">
         Display name <span class="text-muted">(optional)</span>
       </label>
       <input
@@ -124,7 +124,7 @@
         class="w-full border border-subtle rounded-lg px-3 py-2 text-sm"
       />
     </div>
-    <label class="flex items-center gap-2 text-sm text-gray-700">
+    <label class="flex items-center gap-2 text-sm text-fg">
       <input type="checkbox" name="isGlobalAdmin" />
       Global admin
     </label>
@@ -134,14 +134,14 @@
 
 {#if users.length === 0}
   <div class="card p-12 text-center">
-    <h3 class="text-lg font-semibold text-gray-900 mb-2">No users yet</h3>
+    <h3 class="text-lg font-semibold text-fg mb-2">No users yet</h3>
     <p class="text-muted">Create a user above to give someone access to the dashboard.</p>
   </div>
 {:else}
-  <div class="card overflow-hidden">
+  <div class="card overflow-x-auto">
     <table class="w-full">
       <thead>
-        <tr class="text-left text-xs text-muted uppercase tracking-wider border-b border-subtle-light bg-gray-50">
+        <tr class="text-left text-xs text-muted uppercase tracking-wider border-b border-subtle-light bg-subtle">
           <th class="py-4 px-4 font-medium">Email</th>
           <th class="py-4 px-4 font-medium">Display name</th>
           <th class="py-4 px-4 font-medium">Global admin</th>
@@ -150,10 +150,10 @@
           <th class="py-4 px-4 font-medium"></th>
         </tr>
       </thead>
-      <tbody class="divide-y divide-gray-100">
+      <tbody class="divide-y divide-hair">
         {#each users as u (u.id)}
-          <tr class="hover:bg-gray-50 transition-colors">
-            <td class="py-4 px-4 font-medium text-gray-900">
+          <tr class="hover:bg-subtle transition-colors">
+            <td class="py-4 px-4 font-medium text-fg">
               {u.email}
               {#if u.id === myId}<span class="text-xs text-muted font-normal">(you)</span>{/if}
             </td>
@@ -179,7 +179,7 @@
                   <a href="/change-password" class="pill-btn pill-btn-ghost text-xs">Change password</a>
                 {:else if confirmingResetId === u.id}
                   <div class="flex flex-col items-end gap-1">
-                    <span class="text-xs text-red-700">
+                    <span class="text-xs text-danger-text">
                       Signs <span class="font-semibold">{u.email}</span> out everywhere and sets a new temporary password.
                     </span>
                     <form method="POST" action="?/resetPassword" use:enhance={enhanceReset} class="flex items-center gap-2">
@@ -201,7 +201,7 @@
                   <!-- No self-delete: the server refuses it (backlog #37). -->
                 {:else if confirmingDeleteId === u.id}
                   <div class="flex flex-col items-end gap-1">
-                    <span class="text-xs text-red-700">
+                    <span class="text-xs text-danger-text">
                       Type <span class="font-mono font-semibold">{u.email}</span> to confirm
                     </span>
                     <form method="POST" action="?/delete" use:enhance={enhanceDelete} class="flex items-center gap-2">
@@ -229,7 +229,7 @@
                 {:else}
                   <button
                     type="button"
-                    class="pill-btn pill-btn-ghost text-xs text-red-600"
+                    class="pill-btn pill-btn-ghost text-xs text-danger-text"
                     onclick={() => startDelete(u.id)}
                   >Delete</button>
                 {/if}

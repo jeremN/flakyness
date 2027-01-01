@@ -18,14 +18,19 @@ import { readSeed } from './seed';
 // The guard that actually holds that invariant is the static registration test:
 // src/lib/components/chart-registration.test.ts. Do not weaken it, and do not
 // re-add a claim here that this spec covers it.
-test.describe('chart rendering (/) ', () => {
+test.describe('chart rendering (/tests/[testName])', () => {
   test('renders the flake-rate trend chart without a client-side error', async ({ page }) => {
     const { projectId } = readSeed();
+
+    // Open the test through the list, so its full name needs no copy here.
+    await page.goto(`/flaky?project=${projectId}`);
+    await page.getByRole('link', { name: /should retry after transient failure/ }).click();
+    await expect(page).toHaveURL(/\/tests\//);
 
     const pageErrors: Error[] = [];
     page.on('pageerror', (error) => pageErrors.push(error));
 
-    await page.goto(`/?project=${projectId}`);
+    await page.reload();
 
     await expect(page.getByRole('heading', { name: 'Flake Rate Trend', exact: false })).toBeVisible();
 

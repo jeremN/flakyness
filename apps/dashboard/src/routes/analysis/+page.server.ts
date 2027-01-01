@@ -27,8 +27,10 @@ export async function load({ url, parent, locals }: PageServerLoadEvent) {
   const days = parseDays(url.searchParams.get('days'));
   const threshold = parseThreshold(url.searchParams.get('threshold'));
 
+  const query = (url.searchParams.get('q') ?? '').trim();
+
   if (!selectedProject) {
-    return { analysis: null, currentProject: null, days, threshold };
+    return { analysis: null, currentProject: null, days, threshold, query };
   }
 
   const api = createApi(locals.sessionToken, locals.clientIp);
@@ -39,5 +41,6 @@ export async function load({ url, parent, locals }: PageServerLoadEvent) {
     currentProject: selectedProject,
     days,
     threshold,
+    query,
   };
 }

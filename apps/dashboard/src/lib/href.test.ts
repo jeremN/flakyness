@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { appendProjectParam, withQueryParam } from './href';
+import { appendProjectParam, withQueryParam, projectSwitchHref } from './href';
 
 describe('appendProjectParam', () => {
   it('leaves the href untouched when projectId is undefined', () => {
@@ -34,5 +34,20 @@ describe('withQueryParam', () => {
 
   it('drops the query string entirely when removing the only param', () => {
     expect(withQueryParam(new URL('http://x/flaky?team=t1'), 'team', null)).toBe('/flaky');
+  });
+});
+
+describe('projectSwitchHref', () => {
+  const href = (path: string, search = '?project=p1') => projectSwitchHref({ pathname: path, search }, 'p2');
+
+  it('stays on a page every project has, keeping the other params', () => {
+    expect(href('/flaky', '?team=t1&project=p1')).toBe('/flaky?team=t1&project=p2');
+    expect(href('/')).toBe('/?project=p2');
+  });
+
+  it('leaves a page that belongs to one project', () => {
+    expect(href('/runs/r1')).toBe('/runs?project=p2');
+    expect(href('/tests/login%20works')).toBe('/flaky?project=p2');
+    expect(href('/admin/p1/rules', '')).toBe('/?project=p2');
   });
 });

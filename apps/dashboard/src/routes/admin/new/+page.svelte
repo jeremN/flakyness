@@ -25,14 +25,14 @@
 </svelte:head>
 
 <div class="mb-8">
-  <a href="/admin" class="text-sm text-purple-600 hover:underline">&larr; Back to projects</a>
-  <h1 class="text-2xl font-bold text-gray-900 mt-2">New project</h1>
+  <a href="/admin" class="text-sm text-link hover:underline">&larr; Back to projects</a>
+  <h1 class="text-2xl font-bold text-fg mt-2">New project</h1>
 </div>
 
 {#if form?.created}
   <div class="flex flex-col gap-4 max-w-2xl">
     <div class="card p-6">
-      <h3 class="text-lg font-semibold text-gray-900 mb-1">
+      <h3 class="text-lg font-semibold text-fg mb-1">
         Project “{form.projectName}” created
       </h3>
       <p class="text-muted text-sm">Copy the ingest token below — it is shown only once.</p>
@@ -46,10 +46,10 @@
 {:else}
   <form method="POST" use:enhance class="card p-6 max-w-lg flex flex-col gap-4">
     {#if form?.message}
-      <p class="text-sm text-red-600">{form.message}</p>
+      <p class="text-sm text-danger-text">{form.message}</p>
     {/if}
     <div>
-      <label for="name" class="block text-sm font-medium text-gray-700 mb-1">Project name</label>
+      <label for="name" class="block text-sm font-medium text-fg mb-1">Project name</label>
       <input
         id="name"
         name="name"
@@ -60,7 +60,7 @@
       />
     </div>
     <div>
-      <label for="gitlabProjectId" class="block text-sm font-medium text-gray-700 mb-1">
+      <label for="gitlabProjectId" class="block text-sm font-medium text-fg mb-1">
         GitLab project ID <span class="text-muted">(optional)</span>
       </label>
       <input

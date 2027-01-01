@@ -9,25 +9,19 @@
   }
 
   let { teams, activeTeam }: Props = $props();
+
+  const options = $derived([{ id: null, name: 'All teams' }, ...teams]);
 </script>
 
 {#if teams.length >= 2}
-  <nav aria-label="Team filter" class="flex flex-col gap-1">
-    <span class="block text-xs text-muted uppercase tracking-wider mb-1 font-medium">Team</span>
-    <a
-      href={withQueryParam(page.url, 'team', null)}
-      aria-current={activeTeam === null ? 'page' : undefined}
-      class="px-3 py-1.5 rounded-lg text-sm
-        {activeTeam === null ? 'bg-purple-50 text-purple-700 font-medium' : 'text-gray-600 hover:bg-gray-50'}"
-    >
-      All teams
-    </a>
-    {#each teams as team (team.id)}
+  <nav aria-label="Team filter" class="flex flex-wrap gap-1 border-b border-hair px-1 pt-1 pb-2">
+    {#each options as team (team.id)}
+      {@const current = team.id === activeTeam}
       <a
         href={withQueryParam(page.url, 'team', team.id)}
-        aria-current={activeTeam === team.id ? 'page' : undefined}
-        class="px-3 py-1.5 rounded-lg text-sm truncate
-          {activeTeam === team.id ? 'bg-purple-50 text-purple-700 font-medium' : 'text-gray-600 hover:bg-gray-50'}"
+        aria-current={current ? 'page' : undefined}
+        class="max-w-full truncate rounded-md px-2 py-1 text-xs font-medium
+          {current ? 'bg-inverse text-inverse-fg' : 'bg-subtle text-fg-muted hover:text-fg'}"
       >
         {team.name}
       </a>

@@ -1,10 +1,14 @@
 <script lang="ts">
   import '../app.css';
   import { page } from '$app/state';
-  import { appendProjectParam, withQueryParam } from '#lib/href.js';
-  import { partitionProjects } from '#lib/project-groups.js';
-  import TeamSwitcher from '#lib/components/TeamSwitcher.svelte';
+  import Icon from '#lib/components/Icon.svelte';
+  import ProjectMenu from '#lib/components/ProjectMenu.svelte';
+  import { lastRunLabel } from '#lib/health.js';
+  import { appendProjectParam } from '#lib/href.js';
+  import { adminNav, initials, isActive, MAIN_NAV, type NavItem } from '#lib/nav.js';
+  import { version } from '../../package.json';
   import type { LayoutData } from './$types';
+  import type { ProjectHealth } from '../app.d';
 
   interface Props {
     children: import('svelte').Snippet;
@@ -13,193 +17,239 @@
 
   let { children, data }: Props = $props();
 
-  const navItems = [
-    { href: '/', label: 'Overview', icon: '📊', color: 'purple' },
-    { href: '/flaky', label: 'Flaky Tests', icon: '⚡', color: 'orange' },
-    { href: '/runs', label: 'Test Runs', icon: '🧪', color: 'blue' },
-    { href: '/analysis', label: 'Analysis', icon: '🔬', color: 'purple' },
-    { href: '/admin', label: 'Admin', icon: '⚙️', color: 'purple' },
-  ];
+  const path = $derived(page.url.pathname);
+  const administration = $derived(adminNav(data.user?.isGlobalAdmin ?? false));
+  const inAdministration = $derived(administration.some((item) => isActive(item, path)));
+  const current = $derived([...MAIN_NAV, ...administration].find((item) => isActive(item, path)));
+  const userName = $derived(data.user?.displayName || data.user?.email || '');
 
-  function getNavHref(baseHref: string): string {
-    return appendProjectParam(baseHref, data.selectedProject?.id);
+  // Only the home page loads these; the top bar shows them when they are there.
+  const health = $derived(page.data?.health as ProjectHealth | null | undefined);
+  const now = $derived(page.data?.now as number | undefined);
+
+  let menuOpen = $state(false);
+  let sidebar = $state<HTMLElement>();
+  let menuButton = $state<HTMLButtonElement>();
+  let search = $state<HTMLInputElement>();
+  let shortcut = $state('⌘K');
+
+  $effect(() => {
+    if (!/Mac|iPhone|iPad/.test(navigator.userAgent)) shortcut = 'Ctrl K';
+  });
+
+  // The layout outlives a navigation, so close whatever was open on the page
+  // the reader just left.
+  $effect(() => {
+    void page.url.href;
+    menuOpen = false;
+    for (const open of document.querySelectorAll<HTMLElement>('.menu-popover:popover-open')) open.hidePopover();
+  });
+
+  function openMenu() {
+    menuOpen = true;
+    sidebar?.focus();
   }
 
-  function isActive(href: string): boolean {
-    return page.url.pathname === href;
+  function closeMenu() {
+    menuOpen = false;
+    menuButton?.focus();
   }
 
-  // Discharges the plan 059 Task 6 Global Constraint: a `teamId === null`
-  // project is invisible to every non-global-admin via canReadProject, so it
-  // must render under its own "Unassigned" heading — never merged silently
-  // into the regular list — and only for the one caller who can read it at
-  // all. See $lib/project-groups.ts.
-  const partitioned = $derived(partitionProjects(data.projects));
-
-  function projectHref(projectId: string): string {
-    return withQueryParam(page.url, 'project', projectId);
-  }
-
-  function isSelectedProject(projectId: string): boolean {
-    return data.selectedProject?.id === projectId;
-  }
-
-  function projectLinkClass(projectId: string): string {
-    return `block px-3 py-1.5 rounded-lg text-sm truncate ${
-      isSelectedProject(projectId) ? 'bg-purple-50 text-purple-700 font-medium' : 'text-gray-600 hover:bg-gray-50'
-    }`;
+  function onkeydown(event: KeyboardEvent) {
+    if (event.key === 'Escape' && menuOpen) closeMenu();
+    if (event.key.toLowerCase() === 'k' && (event.metaKey || event.ctrlKey) && search) {
+      event.preventDefault();
+      menuOpen = true;
+      search.focus();
+      search.select();
+    }
   }
 </script>
 
+<svelte:window {onkeydown} />
+
+{#snippet projectButton(className: string)}
+  <button
+    type="button"
+    popovertarget="project-menu"
+    class="flex min-w-0 cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1 text-left hover:bg-active {className}"
+  >
+    <span class="flex size-[30px] shrink-0 items-center justify-center rounded-lg bg-inverse text-inverse-fg">
+      <Icon name="activity" />
+    </span>
+    <span class="min-w-0 flex-1">
+      <span class="block text-[13px] leading-[17px] font-semibold">Flackyness</span>
+      <span class="block truncate text-xs text-fg-muted">{data.selectedProject?.name ?? 'No project'}</span>
+    </span>
+    <Icon name="chevrons-up-down" size={15} class="text-fg-subtle" />
+  </button>
+{/snippet}
+
+{#snippet navLink(item: NavItem)}
+  {@const active = isActive(item, path)}
+  <a
+    href={appendProjectParam(item.href, data.selectedProject?.id)}
+    aria-current={active ? 'page' : undefined}
+    class="icon-host flex h-[34px] items-center gap-2.5 rounded-lg px-2.5 text-[13px] font-medium max-md:h-11
+      {active ? 'bg-active text-fg' : 'text-fg-muted hover:bg-active hover:text-fg'}"
+  >
+    <Icon name={item.icon} />
+    {item.label}
+  </a>
+{/snippet}
+
 {#if data.user}
+  <ProjectMenu
+    id="project-menu"
+    projects={data.projects}
+    selectedProject={data.selectedProject}
+    teams={data.teams}
+    activeTeam={data.activeTeam}
+    isGlobalAdmin={data.user.isGlobalAdmin}
+  />
+
+  <!-- Phone only: the sidebar below becomes a drawer, opened from here. -->
+  <header class="sticky top-0 z-20 flex h-[60px] items-center gap-2 border-b border-hair bg-panel px-2 md:hidden">
+    {@render projectButton('h-11 flex-1')}
+    <button
+      bind:this={menuButton}
+      type="button"
+      aria-label="Open menu"
+      aria-expanded={menuOpen}
+      aria-controls="sidebar"
+      onclick={openMenu}
+      class="flex size-11 items-center justify-center rounded-lg"
+    >
+      <Icon name="menu" size={22} />
+    </button>
+  </header>
+  {#if menuOpen}
+    <button
+      type="button"
+      aria-label="Close menu"
+      onclick={closeMenu}
+      class="fixed inset-0 z-30 bg-black/50 md:hidden"
+    ></button>
+  {/if}
+
   <div class="flex min-h-screen">
-    <!-- Sidebar: `sticky top-0 h-screen` gives IT (not the outer wrapper) a
-         definite, viewport-bounded height. This is a deliberate correction
-         from an earlier version of this fix, which made the OUTER wrapper
-         `h-screen` instead — that also activated `<main>`'s `overflow-y-auto`
-         (previously inert under `min-h-screen`), turning `<main>` into the
-         scroller. SvelteKit's router only ever manages the WINDOW's scroll
-         position (scroll-to-top on navigate, back/forward restoration), never
-         an inner container's `scrollTop` — so that version silently broke
-         both on every authenticated page. Keeping the outer wrapper at
-         `min-h-screen` and bounding just `<aside>` restores the window as the
-         scroller (`<main>`'s `overflow-y-auto` goes back to being inert,
-         harmless — leave it) while still giving the sidebar a fixed box for
-         the project list to clip inside. See plan 059 Task 6 review round 2,
-         Important #1. -->
-    <aside class="w-64 bg-white border-r border-subtle p-6 flex flex-col gap-6 sticky top-0 h-screen">
-      <!-- Logo -->
-      <div class="flex items-center gap-2">
-        <div class="icon-circle icon-circle-purple">
-          🎭
-        </div>
-        <span class="text-xl font-bold text-gray-900">Flackyness</span>
-      </div>
+    <!-- `sticky top-0 h-screen` bounds the SIDEBAR to the viewport, and the
+         wrapper stays at `min-h-screen`: the window must remain the scroller.
+         SvelteKit only restores the window's scroll position, so an inner
+         scroller would lose scroll-to-top on navigate and back/forward
+         restoration. See plan 059 Task 6 review round 2, Important #1. -->
+    <aside
+      bind:this={sidebar}
+      id="sidebar"
+      tabindex="-1"
+      class="z-40 flex w-[228px] shrink-0 flex-col gap-4 overflow-y-auto bg-shell px-3 py-2 outline-none
+        md:sticky md:top-0 md:h-screen
+        max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:w-72 max-md:transition-[translate,visibility] max-md:duration-250 max-md:ease-(--ease-ui)
+        {menuOpen ? '' : 'max-md:invisible max-md:-translate-x-full'}"
+    >
+      {@render projectButton('mt-1 max-md:hidden')}
 
-      <TeamSwitcher teams={data.teams} activeTeam={data.activeTeam} />
+      <form action="/analysis" role="search" class="relative shrink-0 max-md:mt-2">
+        {#if data.selectedProject}
+          <input type="hidden" name="project" value={data.selectedProject.id} />
+        {/if}
+        <Icon name="search" size={15} class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-fg-subtle" />
+        <input
+          bind:this={search}
+          type="search"
+          name="q"
+          aria-label="Search tests"
+          placeholder="Search tests"
+          class="peer h-[34px] w-full rounded-lg border border-edge bg-raised pr-3 pl-[34px] text-[13px] placeholder:text-fg-subtle"
+        />
+        <kbd
+          aria-hidden="true"
+          class="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 font-sans text-xs text-fg-subtle peer-focus:hidden peer-[:not(:placeholder-shown)]:hidden max-md:hidden"
+        >
+          {shortcut}
+        </kbd>
+      </form>
 
-      <!-- Project list. Its own scroll container: an instance can have
-           thousands of projects (2,952 on the dev database, 1,529
-           unassigned), and this list sits ABOVE the nav/admin nav/user menu
-           in DOM order. `overflow-y-auto` + `min-h-0` let this div (not
-           <aside> itself) absorb the overflow so Sign out never scrolls off
-           the bottom of the sidebar — this relies on <aside>'s OWN
-           `sticky top-0 h-screen` above, which is what gives the sidebar (and
-           therefore this div's flex ancestor chain) a definite height to
-           shrink within; `min-h-0` + `overflow-y-auto` alone do nothing
-           against an ancestor whose height is merely content-driven. -->
-      {#if partitioned.assigned.length > 0 || (data.user.isGlobalAdmin && partitioned.unassigned.length > 0)}
-        <div class="overflow-y-auto min-h-0">
-          {#if partitioned.assigned.length > 0}
-            <h3 class="block text-xs text-muted uppercase tracking-wider mb-2 font-medium">
-              Projects
-            </h3>
-            <ul class="flex flex-col gap-1">
-              {#each partitioned.assigned as project (project.id)}
-                <li>
-                  <a
-                    href={projectHref(project.id)}
-                    class={projectLinkClass(project.id)}
-                    aria-current={isSelectedProject(project.id) ? 'page' : undefined}
-                  >
-                    {project.name}
-                  </a>
-                </li>
-              {/each}
-            </ul>
-          {/if}
-
-          {#if data.user.isGlobalAdmin && partitioned.unassigned.length > 0}
-            <h3 class="block text-xs text-muted uppercase tracking-wider mt-3 mb-2 font-medium">
-              Unassigned
-            </h3>
-            <ul class="flex flex-col gap-1">
-              {#each partitioned.unassigned as project (project.id)}
-                <li>
-                  <a
-                    href={projectHref(project.id)}
-                    class={projectLinkClass(project.id)}
-                    aria-current={isSelectedProject(project.id) ? 'page' : undefined}
-                  >
-                    {project.name}
-                  </a>
-                </li>
-              {/each}
-            </ul>
-          {/if}
-        </div>
-      {/if}
-
-      <!-- Navigation -->
-      <nav class="flex flex-col gap-1">
-        {#each navItems as item}
-          <a
-            href={getNavHref(item.href)}
-            class="flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all duration-150
-              {isActive(item.href)
-                ? 'bg-purple-50 text-purple-700'
-                : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'}"
-          >
-            <span aria-hidden="true" class="w-6 h-6 flex items-center justify-center rounded-lg text-sm
-              {isActive(item.href)
-                ? (item.color === 'purple' ? 'bg-purple-100' : item.color === 'orange' ? 'bg-orange-100' : 'bg-blue-100')
-                : 'bg-gray-100'}">
-              {item.icon}
-            </span>
-            <span>{item.label}</span>
-            {#if isActive(item.href)}
-              <span class="ml-auto">
-                <svg class="w-4 h-4 text-purple-500" fill="currentColor" viewBox="0 0 20 20">
-                  <path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd" />
-                </svg>
-              </span>
-            {/if}
-          </a>
+      <nav aria-label="Main" class="flex flex-col gap-0.5">
+        {#each MAIN_NAV as item (item.href)}
+          {@render navLink(item)}
         {/each}
       </nav>
 
-      <!-- Team/user administration — only a global admin can manage these. -->
-      {#if data.user.isGlobalAdmin}
-        <nav aria-label="Administration" class="flex flex-col gap-1">
-          <a
-            href="/admin/teams"
-            class="flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium text-gray-600 hover:bg-gray-50 hover:text-gray-900"
-          >
-            Teams
-          </a>
-          <a
-            href="/admin/users"
-            class="flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium text-gray-600 hover:bg-gray-50 hover:text-gray-900"
-          >
-            Users
-          </a>
-        </nav>
-      {/if}
+      <nav aria-labelledby="admin-nav" class="flex flex-col gap-0.5">
+        <h2 id="admin-nav" class="px-2.5 py-1 text-xs text-fg-subtle">Administration</h2>
+        {#each administration as item (item.href)}
+          {@render navLink(item)}
+        {/each}
+      </nav>
 
-      <!-- User menu -->
-      <div class="mt-auto pt-4 border-t border-subtle-light flex flex-col gap-3">
-        <div class="text-sm font-medium text-gray-900 truncate">
-          {data.user.displayName || data.user.email}
-        </div>
-        <form method="POST" action="/logout">
-          <button type="submit" class="pill-btn pill-btn-ghost w-full justify-center">
-            Sign out
-          </button>
-        </form>
-        <div class="text-xs text-light">
-          Flackyness v0.0.1
-        </div>
-      </div>
+      <button
+        type="button"
+        popovertarget="account-menu"
+        aria-label="Account: {userName}"
+        class="mt-auto flex shrink-0 cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1 text-left hover:bg-active"
+      >
+        <span
+          aria-hidden="true"
+          class="flex size-7 shrink-0 items-center justify-center rounded-full border border-edge bg-subtle text-[11px] font-semibold"
+        >
+          {initials(userName)}
+        </span>
+        <span class="min-w-0 flex-1">
+          <span class="block truncate text-[13px] leading-[17px] font-medium">{userName}</span>
+          {#if data.user.isGlobalAdmin}
+            <span class="block text-xs text-fg-muted">Global admin</span>
+          {/if}
+        </span>
+        <Icon name="chevrons-up-down" size={15} class="text-fg-subtle" />
+      </button>
     </aside>
 
-    <!-- Main Content -->
-    <main class="flex-1 p-8 overflow-y-auto bg-[var(--color-bg)]">
-      {#if data.apiError}
-        <div class="mb-6 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-          {data.apiError}
-        </div>
-      {/if}
-      {@render children()}
+    <div id="account-menu" popover class="menu-popover bottom-14 left-3 w-[204px] origin-bottom-left">
+      <form method="POST" action="/logout">
+        <button type="submit" class="w-full cursor-pointer rounded-lg px-2.5 py-2 text-left text-[13px] font-medium hover:bg-subtle">
+          Sign out
+        </button>
+      </form>
+      <p class="px-2.5 py-1 text-xs text-fg-subtle">Flackyness v{version}</p>
+    </div>
+
+    <main
+      class="min-w-0 flex-1 bg-panel md:my-2 md:mr-2 md:rounded-xl md:border md:border-hair"
+      inert={menuOpen}
+    >
+      <div class="flex h-14 items-center justify-between gap-4 border-b border-hair px-6 text-[13px] max-md:hidden">
+        <nav aria-label="Breadcrumb" class="min-w-0">
+          <ol class="flex items-center gap-2">
+            {#if data.selectedProject && !inAdministration}
+              <li class="flex min-w-0 items-center gap-2 text-fg-muted">
+                <span class="truncate">{data.selectedProject.name}</span>
+                <Icon name="chevron-right" size={14} class="text-fg-subtle" />
+              </li>
+            {/if}
+            <li class="font-medium">{current?.label ?? 'Flackyness'}</li>
+          </ol>
+        </nav>
+        {#if health?.lastRunAt && now}
+          <div class="flex items-center gap-3 whitespace-nowrap text-fg-muted">
+            {lastRunLabel(health.lastRunAt, now)}
+            <span class="flex h-8 items-center gap-1.5 rounded-lg border border-edge bg-raised px-3 font-medium text-fg">
+              <Icon name="git-branch" size={15} />
+              <span class="sr-only">Default branch:</span>
+              {health.defaultBranch}
+            </span>
+          </div>
+        {/if}
+      </div>
+
+      <div class="p-3 md:p-6">
+        {#if data.apiError}
+          <div role="alert" class="mb-4 rounded-lg bg-danger-soft px-4 py-3 text-[13px] text-danger-text">
+            {data.apiError}
+          </div>
+        {/if}
+        {@render children()}
+      </div>
     </main>
   </div>
 {:else}

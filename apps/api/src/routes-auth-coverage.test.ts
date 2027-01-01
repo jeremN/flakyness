@@ -58,7 +58,8 @@ const HANDLER_SCOPED = ['/api/v1/tests/flaky/:id'];
 // Bumping this is the point: a new read route forces a deliberate edit here,
 // which forces a reviewer to ask whether readAuth was mounted.
 // Plan 060 added GET /projects/:id/audits and /projects/:id/audits/:runId (11 -> 13).
-const EXPECTED_READ_ROUTE_COUNT = 13;
+// GET /projects/:id/health: 13 -> 14.
+const EXPECTED_READ_ROUTE_COUNT = 14;
 
 function isReadAuthHandler(handler: unknown): boolean {
   return typeof handler === 'function' && (handler as { isReadAuth?: boolean }).isReadAuth === true;

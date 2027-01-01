@@ -15,21 +15,21 @@ interface PageServerLoadEvent {
 
 export async function load({ parent, params, url, locals }: PageServerLoadEvent) {
   const { selectedProject } = await parent();
+  const now = Date.now();
 
   if (!selectedProject) {
-    return { runDetail: null, projectId: null, statusFilter: null, loadFailed: false };
+    return { runDetail: null, projectId: null, showAll: false, loadFailed: false, now };
   }
 
-  // Absent by default (failures-first, OQ1); `?status=all` (or another
-  // explicit value) widens the scope. Passed straight through to the API —
-  // it validates and falls back safely on its own.
-  const statusFilter = url.searchParams.get('status') ?? undefined;
+  // The page starts with the problems (failed or passed on retry);
+  // `?status=all` shows every result. Any other value means the problems.
+  const showAll = url.searchParams.get('status') === 'all';
 
   const api = createApi(locals.sessionToken, locals.clientIp);
   let runDetail: RunDetail | null = null;
   let loadFailed = false;
   try {
-    runDetail = await api.getRunDetail(selectedProject.id, params.runId, statusFilter);
+    runDetail = await api.getRunDetail(selectedProject.id, params.runId, showAll ? 'all' : undefined);
   } catch (err) {
     // A 404 (the run was pruned, or the id is simply wrong) is a legitimate,
     // permanent outcome — let it propagate so SvelteKit's own +error.svelte
@@ -49,7 +49,8 @@ export async function load({ parent, params, url, locals }: PageServerLoadEvent)
   return {
     runDetail,
     projectId: selectedProject.id,
-    statusFilter: statusFilter ?? null,
+    showAll,
     loadFailed,
+    now,
   };
 }

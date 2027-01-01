@@ -1,13 +1,15 @@
-import { describe, it, expect } from 'vitest';
-import { statusBadgeClass } from './status';
+import { expect, it } from 'vitest';
+import { icons } from './icons';
+import { resultLook } from './status';
 
-describe('statusBadgeClass', () => {
-  it('maps each known status', () => {
-    expect(statusBadgeClass('passed')).toBe('badge-green');
-    expect(statusBadgeClass('failed')).toBe('badge-red');
-    expect(statusBadgeClass('flaky')).toBe('badge-orange');
-    expect(statusBadgeClass('skipped')).toBe('badge-gray');
-  });
-  it('falls back to gray for the unknown', () =>
-    expect(statusBadgeClass('nonsense')).toBe('badge-gray'));
+it('resultLook knows each status and treats the rest as skipped', () => {
+  const looks = ['failed', 'flaky', 'passed', 'skipped', 'x'].map((s) => resultLook(s));
+  expect(looks.map((l) => l.label)).toEqual(['Failed', 'On retry', 'Passed', 'Skipped', 'Skipped']);
+  expect(looks.map((l) => l.text)).toEqual([
+    'text-danger-text', 'text-warning-text', 'text-success-text', 'text-fg', 'text-fg',
+  ]);
+  expect(looks.map((l) => l.tile.split(' ')[0])).toEqual([
+    'bg-danger-soft', 'bg-warning-soft', 'bg-success-soft', 'bg-subtle', 'bg-subtle',
+  ]);
+  for (const look of looks) expect(icons).toHaveProperty(look.icon);
 });

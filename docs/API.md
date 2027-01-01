@@ -542,7 +542,10 @@ GET /api/v1/projects/:id/runs?limit=20
 **Query Parameters:**
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `limit` | number | `20` | Number of runs to return |
+| `limit` | number | `20` | Number of runs to return, clamped to `[1, 100]` |
+| `offset` | number | `0` | Number of runs to skip |
+| `status` | string | — | `failed` returns the runs with a failed test, `passed` the others (those with retries included) |
+| `branch` | string | — | Runs of this branch only |
 
 **Response:**
 ```json
@@ -562,9 +565,19 @@ GET /api/v1/projects/:id/runs?limit=20
       "flaky": 1,
       "createdAt": "2024-12-11T12:00:00.000Z"
     }
-  ]
+  ],
+  "counts": { "all": 36, "failed": 21, "passed": 15 },
+  "branches": ["main", "fix/cart-sync"],
+  "defaultBranch": "main",
+  "lastRunAt": "2024-12-11T12:00:00.000Z"
 }
 ```
+
+- `runs` are newest first.
+- `counts` covers every stored run, or those of `branch` when it is set. It
+  does not depend on `status`, `limit` or `offset`.
+- `branches` holds every branch with a run, the most recently active first,
+  100 at most.
 
 #### Get Run Detail (per-run results)
 
@@ -630,12 +643,23 @@ The ordering is applied before the cap, so a truncated response drops
         "attachments": [
           { "name": "screenshot", "contentType": "image/png", "path": "test-results/checkout-failed/screenshot.png" }
         ]
-      }
+      },
+      "earlier": { "runs": 20, "problems": 5, "failedInARow": 5 }
     }
   ],
-  "truncated": false
+  "truncated": false,
+  "slowest": [
+    { "testName": "checkout should redirect after payment", "durationMs": 4200 }
+  ]
 }
 ```
+
+- `earlier` sums up what the test did **before** this run on the same branch,
+  over the project's `windowDays`: its results, how many failed or passed on
+  retry, and how many failed in a row right before this run. A failure with
+  `runs` above 0 and `problems` at 0 is new. `earlier` is `null` for a result
+  that is neither `failed` nor `flaky`.
+- `slowest` holds the 4 slowest tests of the run, whatever `status` is.
 
 **Note:** `errorMessage` is only the first error's message text, truncated
 to 10,000 characters. `failureDetail` carries richer detail for the same

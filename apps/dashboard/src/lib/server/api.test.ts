@@ -195,6 +195,19 @@ describe('lib/api', () => {
     expect(calledUrl).toContain('?limit=7');
   });
 
+  it('getRunList sends only the filters that are set, encoded', async () => {
+    const fetchMock = vi.fn(async (_url: string) => new Response(JSON.stringify({ runs: [] }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await createApi(null, null).getRunList('p1', { limit: 50, offset: 0, status: null, branch: null });
+    await createApi(null, null).getRunList('p1', { limit: 50, offset: 50, status: 'failed', branch: 'fix/a&b' });
+
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      'http://localhost:8080/api/v1/projects/p1/runs?limit=50&offset=0',
+      'http://localhost:8080/api/v1/projects/p1/runs?limit=50&offset=50&status=failed&branch=fix%2Fa%26b',
+    ]);
+  });
+
   it('getRunDetail builds the URL from project id and run id, with no status param by default', async () => {
     const fetchMock = vi.fn(async (_url: string) =>
       new Response(JSON.stringify({ run: {}, results: [], truncated: false }), { status: 200 })

@@ -1,12 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { icons } from './icons';
-import { limitLabel, muteNote, resultDetail, resultLook } from './test-detail';
-
-it('resultLook knows each status and treats the rest as skipped', () => {
-  const labels = ['failed', 'flaky', 'passed', 'skipped', 'x'].map((s) => resultLook(s).label);
-  expect(labels).toEqual(['Failed', 'On retry', 'Passed', 'Skipped', 'Skipped']);
-  for (const status of ['failed', 'flaky', 'passed', 'skipped']) expect(icons).toHaveProperty(resultLook(status).icon);
-});
+import { limitLabel, muteNote, resultDetail } from './test-detail';
 
 it('resultDetail keeps the first line of an error', () => {
   const detail = (status: string, errorMessage: string | null = null, retryCount: number | null = 0) =>

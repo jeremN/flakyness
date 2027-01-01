@@ -12,7 +12,8 @@
   import { recentLabel, shortAge } from '#lib/health.js';
   import { formActionHref } from '#lib/href.js';
   import { Muting } from '#lib/muting.svelte.js';
-  import { limitLabel, muteNote, resultDetail, resultLook } from '#lib/test-detail.js';
+  import { limitLabel, muteNote, resultDetail } from '#lib/test-detail.js';
+  import { resultLook } from '#lib/status.js';
   import { problemRate } from '#lib/test-list.js';
   import { MUTED_LOOK, verdictLook, verdictReason } from '#lib/verdict.js';
 

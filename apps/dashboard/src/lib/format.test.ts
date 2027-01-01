@@ -4,8 +4,7 @@ import {
   formatDateTime,
   formatDuration,
   runDurationMs,
-  getPassRate,
-  getPassRateClass,
+  formatLongDuration,
 } from './format';
 
 describe('formatDate', () => {
@@ -49,18 +48,8 @@ describe('runDurationMs', () => {
   });
 });
 
-describe('getPassRate', () => {
-  it('is 0 (not NaN) when there are no tests', () =>
-    expect(getPassRate({ passed: 0, totalTests: 0 })).toBe(0));
-  it('is the percentage passed', () =>
-    expect(getPassRate({ passed: 3, totalTests: 4 })).toBe(75));
-});
-
-describe('getPassRateClass', () => {
-  it('is green at/above 90', () => expect(getPassRateClass(90)).toBe('badge-green'));
-  it('is orange in [70,90)', () => {
-    expect(getPassRateClass(89.9)).toBe('badge-orange');
-    expect(getPassRateClass(70)).toBe('badge-orange');
-  });
-  it('is red below 70', () => expect(getPassRateClass(69.9)).toBe('badge-red'));
+it('formatLongDuration uses the two largest units', () => {
+  expect([null, 400, 59_400, 59_600, 184_000, 3_599_000, 3_600_000, 7_500_000].map(formatLongDuration)).toEqual([
+    '—', '0 s', '59 s', '1 min 0 s', '3 min 4 s', '59 min 59 s', '1 h 0 min', '2 h 5 min',
+  ]);
 });

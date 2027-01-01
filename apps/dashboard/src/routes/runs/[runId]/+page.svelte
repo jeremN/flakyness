@@ -1,199 +1,184 @@
 <script lang="ts">
   import type { PageData } from './$types';
-  import ErrorState from '#lib/components/ErrorState.svelte';
+  import { page } from '$app/state';
   import { invalidateAll } from '$app/navigation';
-  import { statusBadgeClass } from '#lib/status.js';
-  import { formatDateTime, formatDuration, runDurationMs } from '#lib/format.js';
+  import ErrorState from '#lib/components/ErrorState.svelte';
+  import Icon from '#lib/components/Icon.svelte';
+  import Segments from '#lib/components/Segments.svelte';
+  import RunBar from '#lib/components/runs/RunBar.svelte';
+  import RunResult from '#lib/components/runs/RunResult.svelte';
+  import { formatDuration, formatLongDuration, runDurationMs } from '#lib/format.js';
+  import { longAge } from '#lib/health.js';
+  import { withQueryParam } from '#lib/href.js';
+  import { dayAndTime, newFailuresLabel, runHeadline } from '#lib/runs.js';
+  import { TimeZone } from '#lib/time-zone.svelte.js';
 
   interface Props {
     data: PageData;
   }
 
   let { data }: Props = $props();
+
+  const SHOWN = 50;
+
+  const timeZone = new TimeZone();
+
+  const detail = $derived(data.runDetail);
+  const run = $derived(detail?.run);
+  const problemCount = $derived(run ? run.failed + run.flaky : 0);
+  const counts = $derived(
+    run
+      ? [
+          { label: 'Failed', value: run.failed, dot: 'bg-danger' },
+          { label: 'On retry', value: run.flaky, dot: 'bg-warning' },
+          { label: 'Passed', value: run.passed, dot: 'bg-success' },
+          { label: 'Skipped', value: run.skipped, dot: 'bg-track' },
+        ]
+      : []
+  );
+
+  let extra = $state(0);
+  $effect(() => {
+    void [run?.id, data.showAll];
+    extra = 0;
+  });
+  const visible = $derived(detail?.results.slice(0, SHOWN + extra) ?? []);
+  const hiddenCount = $derived((detail?.results.length ?? 0) - visible.length);
+
+  const allHref = $derived(withQueryParam(page.url, 'status', 'all'));
+  const testHref = (testName: string) => `/tests/${encodeURIComponent(testName)}?project=${data.projectId}`;
 </script>
 
 <svelte:head>
-  <title>Run Detail | Flackyness</title>
+  <title>{run ? `Run ${run.commitSha.slice(0, 7)}` : 'Run'} | Flackyness</title>
 </svelte:head>
 
-{#if data.projectId}
-  <a href="/runs?project={data.projectId}" class="inline-flex items-center gap-2 text-muted hover:text-fg mb-6 transition-colors text-sm font-medium">
-    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
-    </svg>
-    Back to Test Runs
-  </a>
-{/if}
-
-{#if !data.projectId}
-  <div class="card p-12 flex flex-col items-center justify-center text-center">
-    <div class="icon-circle icon-circle-purple mb-4 w-16 h-16 text-2xl">📭</div>
-    <h3 class="text-lg font-semibold text-fg mb-2">No Project Selected</h3>
-    <p class="text-muted">Select a project to view this run.</p>
+{#snippet fact(label: string, value: string, mono = false)}
+  <div class="flex items-baseline justify-between gap-4 text-[13px]">
+    <dt class="text-fg-muted">{label}</dt>
+    <dd class="min-w-0 text-right font-medium break-words {mono ? 'font-mono text-xs' : ''}">{value}</dd>
   </div>
-{:else if data.loadFailed}
-  <div class="card p-6">
+{/snippet}
+
+<a
+  href={data.projectId ? `/runs?project=${data.projectId}` : '/runs'}
+  class="mb-2 inline-flex h-9 items-center gap-1.5 text-[13px] font-medium text-fg-muted hover:text-fg md:hidden"
+>
+  <Icon name="chevron-left" size={15} /> Runs
+</a>
+
+{#if data.loadFailed}
+  <section class="card">
     <ErrorState message="Couldn't load this run." onRetry={() => invalidateAll()} />
-  </div>
-{:else if data.runDetail}
-  {@const run = data.runDetail.run}
-  {@const showingAll = data.statusFilter === 'all'}
+  </section>
+{:else if !detail || !run}
+  <section class="card px-6 py-14 text-center">
+    <h1 class="text-base font-medium">No project to show</h1>
+    <p class="mt-1 text-[13px] text-fg-muted">Choose a project to see its runs.</p>
+  </section>
+{:else}
+  {@const fresh = newFailuresLabel(detail.results, run.branch)}
+  {@const duration = runDurationMs(run)}
+  {@const slowestMs = detail.slowest[0]?.durationMs ?? 0}
+  <div class="grid items-start gap-3 md:gap-4 xl:grid-cols-[minmax(0,1fr)_300px]">
+    <div class="flex min-w-0 flex-col gap-3 md:gap-4">
+      <section class="card flex flex-col gap-5 p-4 md:p-6" aria-labelledby="run-title">
+        <div>
+          <p class="text-[13px] break-words text-fg-muted">
+            Run on {run.branch}, <time datetime={run.createdAt}>{longAge(run.createdAt, data.now)}</time>
+          </p>
+          <h1 id="run-title" class="text-2xl font-medium tracking-tight md:text-[28px] md:leading-9">{runHeadline(run)}</h1>
+          {#if fresh}<p class="mt-1 text-[13px] text-fg-muted">{fresh}</p>{/if}
+        </div>
+        <RunBar {run} />
+        <dl class="grid grid-cols-4 gap-2">
+          {#each counts as { label, value, dot } (label)}
+            <div class="flex flex-col-reverse justify-end">
+              <dt class="flex items-center gap-1.5 text-[13px] text-fg-muted">
+                <span class="size-[7px] shrink-0 rounded-full {dot}"></span>{label}
+              </dt>
+              <dd class="text-[22px] font-medium tabular-nums">{value}</dd>
+            </div>
+          {/each}
+        </dl>
+      </section>
 
-  <!-- Header -->
-  <div class="mb-8">
-    <div class="flex items-start justify-between gap-4 flex-wrap">
-      <div>
-        <h1 class="text-2xl font-bold text-fg mb-1">
-          <span class="badge badge-purple font-mono">{run.branch}</span>
-          <span class="font-mono text-muted text-lg ml-2">{run.commitSha.slice(0, 7)}</span>
-        </h1>
-        <p class="text-muted text-sm">
-          Pipeline: {run.pipelineId || '—'} •
-          Started: {formatDateTime(run.startedAt)} •
-          Finished: {formatDateTime(run.finishedAt)} •
-          Duration: {formatDuration(runDurationMs(run))}
-        </p>
-      </div>
+      <section class="card px-4 pt-4 pb-2 md:px-5" aria-labelledby="results-title">
+        <header class="flex min-h-[34px] flex-wrap items-center justify-between gap-x-4 gap-y-2 pb-1.5">
+          <h2 id="results-title" class="text-[15px] font-semibold">Results</h2>
+          {#if run.totalTests > 0}
+            <Segments
+              label="Filter the results"
+              items={[
+                { value: 'problems' as const, label: 'Problems', count: problemCount, href: withQueryParam(page.url, 'status', null) },
+                { value: 'all' as const, label: 'All', count: run.totalTests, href: allHref },
+              ]}
+              value={data.showAll ? 'all' : 'problems'}
+            />
+          {/if}
+        </header>
 
-      {#if showingAll}
-        <a href="/runs/{run.id}?project={data.projectId}" class="pill-btn pill-btn-ghost text-sm">
-          Show failures only
-        </a>
-      {:else}
-        <a href="/runs/{run.id}?project={data.projectId}&status=all" class="pill-btn pill-btn-ghost text-sm">
-          Show all results
-        </a>
+        {#if detail.results.length === 0}
+          <div class="flex flex-col items-center px-6 py-10 text-center">
+            {#if run.totalTests > 0}
+              <span class="mb-3 flex size-11 items-center justify-center rounded-xl bg-success-soft text-success-text"><Icon name="check" size={20} /></span>
+              <h3 class="text-base font-medium">No problem in this run</h3>
+              <p class="mt-3"><a href={allHref} data-sveltekit-noscroll class="pill-btn pill-btn-ghost">See every result</a></p>
+            {:else}
+              <h3 class="text-base font-medium">This report has no test</h3>
+            {/if}
+          </div>
+        {/if}
+
+        {#key `${run.id} ${data.showAll}`}
+          <ul>
+            {#each visible as result, i (i)}
+              <li class="max-md:border-hair max-md:not-first:border-t">
+                <RunResult {result} branch={run.branch} testHref={testHref(result.testName)} open={i === 0} />
+              </li>
+            {/each}
+          </ul>
+        {/key}
+        {#if hiddenCount > 0}
+          <p class="flex justify-center py-2">
+            <button type="button" onclick={() => (extra += SHOWN)} class="pill-btn pill-btn-ghost max-md:h-11 max-md:w-full max-md:justify-center">
+              {hiddenCount > SHOWN ? `Show ${SHOWN} more of ${hiddenCount} results` : `Show ${hiddenCount} more ${hiddenCount === 1 ? 'result' : 'results'}`}
+            </button>
+          </p>
+        {:else if detail.truncated}
+          <p class="py-2 text-center text-xs text-fg-muted">Only the first {detail.results.length} results are listed, problems first.</p>
+        {/if}
+      </section>
+    </div>
+
+    <div class="grid min-w-0 items-start gap-3 md:grid-cols-2 md:gap-4 xl:grid-cols-1">
+      <section class="card p-4 md:p-5" aria-labelledby="about-title">
+        <h2 id="about-title" class="text-[15px] font-semibold">About this run</h2>
+        <dl class="mt-3 flex flex-col gap-3">
+          {@render fact('Commit', run.commitSha.slice(0, 7), true)}
+          {@render fact('Branch', run.branch)}
+          {#if run.pipelineId}{@render fact('Pipeline', `#${run.pipelineId}`)}{/if}
+          {#if run.startedAt}{@render fact('Started', dayAndTime(run.startedAt, timeZone.name))}{/if}
+          {#if duration !== null}{@render fact('Duration', formatLongDuration(duration))}{/if}
+        </dl>
+      </section>
+
+      {#if slowestMs > 0}
+        <section class="card p-4 md:p-5" aria-labelledby="slowest-title">
+          <h2 id="slowest-title" class="text-[15px] font-semibold">Slowest tests</h2>
+          <ul class="mt-3 flex flex-col gap-3.5">
+            {#each detail.slowest as test, i (i)}
+              <li>
+                <span class="flex items-start justify-between gap-4 text-[13px]">
+                  <a href={testHref(test.testName)} class="min-w-0 font-medium break-words hover:underline">{test.testName}</a>
+                  <span class="whitespace-nowrap text-fg-muted tabular-nums">{formatDuration(test.durationMs)}</span>
+                </span>
+                <span class="mt-1.5 block h-1 rounded-full bg-track" style:width="{(test.durationMs / slowestMs) * 100}%"></span>
+              </li>
+            {/each}
+          </ul>
+        </section>
       {/if}
     </div>
-
-    <div class="flex flex-wrap gap-2 mt-4">
-      <span class="badge badge-green">{run.passed} passed</span>
-      <span class="badge badge-red">{run.failed} failed</span>
-      <span class="badge badge-orange">{run.flaky} flaky</span>
-      <span class="badge badge-gray">{run.skipped} skipped</span>
-    </div>
   </div>
-
-  <!-- Results -->
-  {#if data.runDetail.results.length === 0}
-    <div class="card p-12 flex flex-col items-center justify-center text-center">
-      <div class="icon-circle icon-circle-green mb-4 w-16 h-16 text-2xl">🎉</div>
-      <h3 class="text-lg font-semibold text-fg mb-2">No failures on this run</h3>
-      <p class="text-muted">🎉 — all {run.passed} tests passed.</p>
-    </div>
-  {:else}
-    <div class="card overflow-x-auto">
-      <div class="p-4 border-b border-subtle-light bg-subtle">
-        <h2 class="text-sm font-semibold text-muted uppercase tracking-wider">
-          {showingAll ? 'All Results' : 'Failures & Flaky Results'}
-        </h2>
-      </div>
-
-      <table class="w-full">
-        <thead>
-          <tr class="text-left text-xs text-muted uppercase tracking-wider border-b border-subtle-light">
-            <th class="py-3 px-4 font-medium">Status</th>
-            <th class="py-3 px-4 font-medium">Test Name</th>
-            <th class="py-3 px-4 font-medium">File</th>
-            <th class="py-3 px-4 font-medium">Duration</th>
-            <th class="py-3 px-4 font-medium">Retries</th>
-          </tr>
-        </thead>
-        <tbody class="divide-y divide-hair">
-          {#each data.runDetail.results as result, i (result.testName + i)}
-            <tr class="hover:bg-subtle transition-colors">
-              <td class="py-4 px-4">
-                <span class="badge {statusBadgeClass(result.status)} uppercase">
-                  {result.status}
-                </span>
-                {#if result.tags && result.tags.length > 0}
-                  {#each result.tags as tag}
-                    <span class="badge badge-purple ml-1">{tag}</span>
-                  {/each}
-                {/if}
-              </td>
-              <td class="py-4 px-4 font-medium max-w-md">{result.testName}</td>
-              <td class="py-4 px-4 font-mono text-muted text-sm">{result.testFile || '—'}</td>
-              <td class="py-4 px-4 text-muted">{formatDuration(result.durationMs)}</td>
-              <td class="py-4 px-4 text-muted">{result.retryCount ?? 0}</td>
-            </tr>
-            {#if result.failureDetail || result.errorMessage}
-              <tr class="bg-danger-soft">
-                <td colspan="5" class="py-3 px-4">
-                  {#if result.failureDetail}
-                    {#each result.failureDetail.errors as err, ei (ei)}
-                      <div class="mb-2 last:mb-0">
-                        {#if err.message || err.value}
-                          <p class="text-danger-text text-xs font-mono whitespace-pre-wrap">{err.message || err.value}</p>
-                        {/if}
-                        {#if err.snippet}
-                          <pre class="text-danger-text text-xs font-mono whitespace-pre-wrap mt-1">{err.snippet}</pre>
-                        {/if}
-                        {#if err.stack}
-                          <details class="mt-1">
-                            <summary class="text-xs text-muted cursor-pointer">Stack trace</summary>
-                            <pre class="text-danger-text text-xs font-mono whitespace-pre-wrap mt-1">{err.stack}</pre>
-                          </details>
-                        {/if}
-                      </div>
-                    {/each}
-                    {#if result.failureDetail.stdout}
-                      <details class="mt-1">
-                        <summary class="text-xs text-muted cursor-pointer">stdout</summary>
-                        <pre class="text-muted text-xs font-mono whitespace-pre-wrap mt-1">{result.failureDetail.stdout}</pre>
-                      </details>
-                    {/if}
-                    {#if result.failureDetail.stderr}
-                      <details class="mt-1">
-                        <summary class="text-xs text-muted cursor-pointer">stderr</summary>
-                        <pre class="text-muted text-xs font-mono whitespace-pre-wrap mt-1">{result.failureDetail.stderr}</pre>
-                      </details>
-                    {/if}
-                    {#if result.failureDetail.attachments && result.failureDetail.attachments.length > 0}
-                      <div class="mt-2 text-xs text-muted">
-                        <p class="font-medium mb-1">
-                          Attachments (metadata only — the files themselves live in the CI job's artifacts):
-                        </p>
-                        <ul class="list-disc list-inside">
-                          {#each result.failureDetail.attachments as att}
-                            <li>{att.name} · {att.contentType}{att.path ? ` · ${att.path}` : ''}</li>
-                          {/each}
-                        </ul>
-                      </div>
-                    {/if}
-                  {:else}
-                    <pre class="text-danger-text text-xs font-mono whitespace-pre-wrap">{result.errorMessage}</pre>
-                  {/if}
-                </td>
-              </tr>
-            {/if}
-            {#if result.annotations && result.annotations.length > 0}
-              <tr class="bg-subtle">
-                <td colspan="5" class="py-2 px-4">
-                  <div class="flex flex-col gap-1 text-xs text-muted">
-                    {#each result.annotations as annotation}
-                      <span><span class="font-medium">{annotation.type}</span>{annotation.description ? `: ${annotation.description}` : ''}</span>
-                    {/each}
-                  </div>
-                </td>
-              </tr>
-            {/if}
-          {/each}
-        </tbody>
-      </table>
-    </div>
-  {/if}
-
-  {#if data.runDetail.truncated}
-    <p class="text-muted text-xs mt-4">
-      Showing a capped subset of results — this run has more than the display limit.
-    </p>
-  {/if}
-
-  <p class="text-muted text-xs mt-4">
-    Flackyness stores each failure's error message, stack trace, code snippet, and captured
-    stdout/stderr, plus attachment metadata (name, type, path) — but not the attachment files
-    themselves; screenshots, videos, and traces still live in the CI job's artifacts. Runs
-    recorded before this feature only have the error message shown above.
-  </p>
 {/if}

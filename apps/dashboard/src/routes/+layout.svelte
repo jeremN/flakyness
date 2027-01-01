@@ -8,7 +8,7 @@
   import { adminNav, initials, isActive, MAIN_NAV, type NavItem } from '#lib/nav.js';
   import { version } from '../../package.json';
   import type { LayoutData } from './$types';
-  import type { ProjectHealth } from '../app.d';
+  import type { ProjectHealth, RunDetail } from '../app.d';
 
   interface Props {
     children: import('svelte').Snippet;
@@ -21,7 +21,11 @@
   const administration = $derived(adminNav(data.user?.isGlobalAdmin ?? false));
   const inAdministration = $derived(administration.some((item) => isActive(item, path)));
   const current = $derived([...MAIN_NAV, ...administration].find((item) => isActive(item, path)));
-  const testName = $derived(page.params?.testName);
+  // The last step of the breadcrumb on the page of one test or of one run.
+  const detailName = $derived(
+    page.params?.testName ??
+      (page.params?.runId ? ((page.data?.runDetail as RunDetail | null)?.run.commitSha.slice(0, 7) ?? 'Run') : undefined)
+  );
   const userName = $derived(data.user?.displayName || data.user?.email || '');
 
   // Only some pages load these; the top bar shows them when they are there.
@@ -230,13 +234,13 @@
                 <Icon name="chevron-right" size={14} class="text-fg-subtle" />
               </li>
             {/if}
-            {#if testName && current}
+            {#if detailName && current}
               <li class="flex items-center gap-2 text-fg-muted">
                 <a href={appendProjectParam(current.href, data.selectedProject?.id)} class="hover:text-fg">{current.label}</a>
                 <Icon name="chevron-right" size={14} class="text-fg-subtle" />
               </li>
             {/if}
-            <li class="min-w-0 truncate font-medium" aria-current="page">{testName ?? current?.label ?? 'Flackyness'}</li>
+            <li class="min-w-0 truncate font-medium" aria-current="page">{detailName ?? current?.label ?? 'Flackyness'}</li>
           </ol>
         </nav>
         {#if health?.lastRunAt && now}

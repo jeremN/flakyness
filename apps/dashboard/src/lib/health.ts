@@ -35,10 +35,15 @@ export function shortAge(date: string, now: number): string {
   return shortDay(date);
 }
 
+/** "just now", "6 h ago", then a date once a week has passed. */
+export function longAge(date: string, now: number): string {
+  const age = shortAge(date, now);
+  if (age === 'now') return 'just now';
+  return now - new Date(date).getTime() < 7 * 86_400_000 ? `${age} ago` : age;
+}
+
 export function lastRunLabel(lastRunAt: string, now: number): string {
-  const age = shortAge(lastRunAt, now);
-  if (age === 'now') return 'Last run just now';
-  return now - new Date(lastRunAt).getTime() < 7 * 86_400_000 ? `Last run ${age} ago` : `Last run ${age}`;
+  return `Last run ${longAge(lastRunAt, now)}`;
 }
 
 export function runOutcome(run: Pick<TestRun, 'failed' | 'flaky'>): { label: string; ok: boolean } {

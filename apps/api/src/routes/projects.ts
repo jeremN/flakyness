@@ -6,6 +6,7 @@ import { getProjectStats, analyzeWithVerdicts, resolveProjectConfig } from '../s
 import { DEFAULT_BRANCH } from '../services/verdict';
 import { getProjectHealth } from '../services/health';
 import { getProjectTests } from '../services/test-health';
+import { listRuns, loadEarlier, loadSlowest } from '../services/runs';
 import { apiRateLimit } from '../middleware/rate-limit';
 import { passwordChangeGate } from '../middleware/password-change';
 import { readAuth } from '../middleware/auth';
@@ -31,6 +32,9 @@ const QUARANTINE_ROW_CAP = 1000;
 //
 // Exported so tests can size a >CAP fixture without hardcoding the number.
 export const RUN_RESULTS_CAP = 2000;
+
+// Postgres rejects an offset past bigint; no project has this many runs.
+const MAX_RUNS_OFFSET = 1_000_000;
 
 const runResultsStatusSchema = z.enum(['all', 'failed', 'flaky', 'passed', 'skipped']);
 
@@ -248,7 +252,8 @@ projectsRouter.get(
 /**
  * GET /api/v1/projects/:id/runs
  *
- * Get recent test runs for a project
+ * Test runs of a project, newest first, with the number of failed and passed
+ * runs and the branches to filter by. `counts` follows `branch`, not `status`.
  */
 projectsRouter.get(
   '/:id/runs',
@@ -260,32 +265,19 @@ projectsRouter.get(
       return c.json({ error: 'Invalid project ID format' }, 400);
     }
     const projectId = parsed.data;
-    const requestedLimit = parseInt(c.req.query('limit') || '20', 10);
+    // An unreadable number falls back to its default, like a missing one.
+    const requestedLimit = parseInt(c.req.query('limit') ?? '', 10);
+    const requestedOffset = parseInt(c.req.query('offset') ?? '', 10);
+    const outcome = z.enum(['failed', 'passed']).safeParse(c.req.query('status'));
 
-    // Clamp limit between 1 and 100
-    const limit = Math.min(Math.max(requestedLimit, 1), 100);
-
-    const runs = await db
-      .select({
-        id: testRuns.id,
-        branch: testRuns.branch,
-        commitSha: testRuns.commitSha,
-        pipelineId: testRuns.pipelineId,
-        startedAt: testRuns.startedAt,
-        finishedAt: testRuns.finishedAt,
-        totalTests: testRuns.totalTests,
-        passed: testRuns.passed,
-        failed: testRuns.failed,
-        skipped: testRuns.skipped,
-        flaky: testRuns.flaky,
-        createdAt: testRuns.createdAt,
+    return c.json(
+      await listRuns(projectId, {
+        limit: Number.isNaN(requestedLimit) ? 20 : Math.min(Math.max(requestedLimit, 1), 100),
+        offset: Number.isNaN(requestedOffset) ? 0 : Math.min(Math.max(requestedOffset, 0), MAX_RUNS_OFFSET),
+        outcome: outcome.success ? outcome.data : undefined,
+        branch: c.req.query('branch') || undefined,
       })
-      .from(testRuns)
-      .where(eq(testRuns.projectId, projectId))
-      .orderBy(desc(testRuns.createdAt))
-      .limit(limit);
-
-    return c.json({ runs });
+    );
   }
 );
 
@@ -406,9 +398,19 @@ projectsRouter.get(
       .limit(RUN_RESULTS_CAP + 1);
 
     const truncated = rows.length > RUN_RESULTS_CAP;
-    const results = truncated ? rows.slice(0, RUN_RESULTS_CAP) : rows;
+    const kept = truncated ? rows.slice(0, RUN_RESULTS_CAP) : rows;
 
-    return c.json({ run, results, truncated });
+    const problems = kept.filter((r) => r.status === 'failed' || r.status === 'flaky').map((r) => r.testName);
+    const [earlier, slowest] = await Promise.all([
+      loadEarlier(projectId, run, [...new Set(problems)]),
+      loadSlowest(runId),
+    ]);
+    const results = kept.map((r) => ({
+      ...r,
+      earlier: r.status === 'failed' || r.status === 'flaky' ? (earlier.get(r.testName) ?? null) : null,
+    }));
+
+    return c.json({ run, results, truncated, slowest });
   }
 );
 

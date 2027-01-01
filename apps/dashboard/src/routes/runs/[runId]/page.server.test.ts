@@ -27,10 +27,11 @@ const runDetail: RunDetail = {
     createdAt: '2026-07-01T10:00:00.000Z',
   },
   results: [
-    { testName: 'fails consistently', testFile: 'a.spec.ts', status: 'failed', durationMs: 50, retryCount: 0, errorMessage: 'boom', tags: [], annotations: [], failureDetail: null },
-    { testName: 'flakes on retry', testFile: 'a.spec.ts', status: 'flaky', durationMs: 85, retryCount: 1, errorMessage: null, tags: [], annotations: [], failureDetail: null },
+    { testName: 'fails consistently', testFile: 'a.spec.ts', status: 'failed', durationMs: 50, retryCount: 0, errorMessage: 'boom', tags: [], annotations: [], failureDetail: null, earlier: null },
+    { testName: 'flakes on retry', testFile: 'a.spec.ts', status: 'flaky', durationMs: 85, retryCount: 1, errorMessage: null, tags: [], annotations: [], failureDetail: null, earlier: null },
   ],
   truncated: false,
+  slowest: [],
 };
 
 const mockedGetRunDetail = vi.fn();
@@ -71,7 +72,7 @@ describe('routes/runs/[runId]/+page.server load', () => {
   it('returns an empty, non-failed shape when no project is selected', async () => {
     const result = await load(makeEvent(null));
 
-    expect(result).toEqual({ runDetail: null, projectId: null, statusFilter: null, loadFailed: false });
+    expect(result).toEqual({ runDetail: null, projectId: null, showAll: false, loadFailed: false, now: expect.any(Number) });
     expect(mockedGetRunDetail).not.toHaveBeenCalled();
   });
 
@@ -84,8 +85,9 @@ describe('routes/runs/[runId]/+page.server load', () => {
     expect(result).toEqual({
       runDetail,
       projectId: 'p1',
-      statusFilter: null,
+      showAll: false,
       loadFailed: false,
+      now: expect.any(Number),
     });
   });
 
@@ -95,7 +97,16 @@ describe('routes/runs/[runId]/+page.server load', () => {
     const result = await load(makeEvent(project, '?status=all'));
 
     expect(mockedGetRunDetail).toHaveBeenCalledWith('p1', 'run-1', 'all');
-    expect(result.statusFilter).toBe('all');
+    expect(result.showAll).toBe(true);
+  });
+
+  it('shows the problems for any other status', async () => {
+    mockedGetRunDetail.mockResolvedValue(runDetail);
+
+    const result = await load(makeEvent(project, '?status=passed'));
+
+    expect(mockedGetRunDetail).toHaveBeenCalledWith('p1', 'run-1', undefined);
+    expect(result.showAll).toBe(false);
   });
 
   it('degrades gracefully to loadFailed:true on a non-404 API error', async () => {

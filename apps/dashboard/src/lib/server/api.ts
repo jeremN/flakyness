@@ -7,6 +7,8 @@ import type {
   ProjectHealth,
   TestRun,
   RunDetail,
+  RunList,
+  RunOutcome,
   TestHistory,
   ProjectTests,
   TestHealth,
@@ -121,6 +123,17 @@ export function createApi(sessionToken: string | null, clientIp: string | null) 
         `/api/v1/projects/${projectId}/runs?limit=${limit}`
       );
       return data.runs;
+    },
+
+    /** One page of runs, with the counts and the branches to filter by. */
+    async getRunList(
+      projectId: string,
+      query: { limit: number; offset: number; status: RunOutcome | null; branch: string | null }
+    ): Promise<RunList> {
+      const params = new URLSearchParams({ limit: String(query.limit), offset: String(query.offset) });
+      if (query.status) params.set('status', query.status);
+      if (query.branch) params.set('branch', query.branch);
+      return fetchJson<RunList>(`/api/v1/projects/${projectId}/runs?${params}`);
     },
 
     async getRunDetail(projectId: string, runId: string, status?: string): Promise<RunDetail> {

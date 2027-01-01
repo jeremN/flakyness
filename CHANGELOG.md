@@ -9,8 +9,14 @@
   a menu that works on a phone.
 - Dark theme, following the system setting.
 - `GET /api/v1/projects/:id/health` returns the data of the overview page.
-- The flake rate trend of the whole project left the overview page. The trend
-  of each test is still on the page of the test, and the API is unchanged.
+- New Tests page: every test with its state, the reason and its latest results.
+  It replaces the Flaky Tests and Analysis pages, whose addresses lead to it.
+- New page for each test: its state, its latest failure with the stack trace,
+  its run history and its problems per day.
+- `GET /api/v1/projects/:id/tests` and `GET /api/v1/tests/:name/health` return
+  the data of these two pages.
+- The flake rate trend charts left the dashboard. The API still returns the
+  trends.
 
 ## 0.1.0 (2027-01-01)
 

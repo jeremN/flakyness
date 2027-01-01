@@ -43,9 +43,3 @@ export function getPassRateClass(passRate: number): string {
   if (passRate >= 70) return 'badge-orange';
   return 'badge-red';
 }
-
-// A gap day (`value: null` — no runs, NOT "0% flaky") must not render as
-// "null%"; say so honestly. See plans/028-honest-visible-trends.md.
-export function trendTooltipLabel(value: number | null): string {
-  return value === null ? 'no runs' : `${value}%`;
-}

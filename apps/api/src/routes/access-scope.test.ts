@@ -109,7 +109,7 @@ async function fixture(role: 'team_admin' | 'member') {
 
 const as = (cookie: string) => ({ headers: { Cookie: `${SESSION_COOKIE}=${cookie}` } });
 
-// Every project-scoped read route in projects.ts — all SEVEN — so a new one
+// Every project-scoped read route in projects.ts, so a new one
 // cannot be added without a deliberate decision about whether it belongs here.
 //
 // `/:id/runs/:runId` takes a REAL run id, created by the fixture's ingest, and
@@ -126,6 +126,8 @@ const READ_PATHS = (id: string, runId: string) => [
   `/api/v1/projects/${id}/runs/${runId}`,
   `/api/v1/projects/${id}/analysis`,
   `/api/v1/projects/${id}/trend`,
+  `/api/v1/projects/${id}/health`,
+  `/api/v1/projects/${id}/tests`,
 ];
 
 describeScope('per-team read scoping', () => {
@@ -204,7 +206,7 @@ describeScope('per-team read scoping', () => {
   });
 });
 
-// The two /tests/:testName/* reads take `project` as a QUERY param, not a path
+// The /tests/:testName/* reads take `project` as a QUERY param, not a path
 // segment like projects.ts's routes — they don't fit READ_PATHS's shape, so
 // this is a small dedicated list, but the same own-team-200 / other-team-404
 // pattern as READ_PATHS above. `'a test'` is the spec title `buildReport()`
@@ -214,10 +216,11 @@ describeScope('per-team read scoping', () => {
 const TEST_SCOPED_READ_PATHS = (projectId: string) => [
   `/api/v1/tests/${encodeURIComponent('a test')}/history?project=${projectId}`,
   `/api/v1/tests/${encodeURIComponent('a test')}/trend?project=${projectId}`,
+  `/api/v1/tests/${encodeURIComponent('a test')}/health?project=${projectId}`,
 ];
 
 describeScope('per-team read scoping — /tests/:testName/* routes', () => {
-  it('a member reads their own team\'s project on both /tests/:testName/* routes', async () => {
+  it('a member reads their own team\'s project on the /tests/:testName/* routes', async () => {
     const f = await fixture('member');
     for (const path of TEST_SCOPED_READ_PATHS(f.project.id)) {
       const res = await app.request(path, as(f.cookie));

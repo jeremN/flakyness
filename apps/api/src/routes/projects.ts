@@ -5,6 +5,7 @@ import { db, projects, flakyTests, testRuns, testResults, auditRuns, auditResult
 import { getProjectStats, analyzeWithVerdicts, resolveProjectConfig } from '../services/flakiness';
 import { DEFAULT_BRANCH } from '../services/verdict';
 import { getProjectHealth } from '../services/health';
+import { getProjectTests } from '../services/test-health';
 import { apiRateLimit } from '../middleware/rate-limit';
 import { passwordChangeGate } from '../middleware/password-change';
 import { readAuth } from '../middleware/auth';
@@ -493,6 +494,37 @@ projectsRouter.get(
     }
 
     return c.json(health);
+  }
+);
+
+/**
+ * GET /api/v1/projects/:id/tests
+ *
+ * Every test of the window with its verdict, its latest results and whether it
+ * is muted, most urgent first. Thresholds come from the project's config;
+ * `days` replaces its window.
+ */
+projectsRouter.get(
+  '/:id/tests',
+  readAuth((c) => c.req.param('id')),
+  resolveAccess((c) => c.req.param('id')),
+  async (c) => {
+    const parsed = uuidSchema.safeParse(c.req.param('id'));
+    if (!parsed.success) {
+      return c.json({ error: 'Invalid project ID format' }, 400);
+    }
+
+    // An unreadable `days` falls back to the project's window, like a missing
+    // one. Clamped because every row of the window is loaded into memory.
+    const rawDays = parseInt(c.req.query('days') ?? '', 10);
+    const days = Number.isNaN(rawDays) ? undefined : Math.min(Math.max(rawDays, 1), 90);
+
+    const tests = await getProjectTests(parsed.data, days);
+    if (!tests) {
+      return c.json({ error: 'Project not found' }, 404);
+    }
+
+    return c.json(tests);
   }
 );
 

@@ -5,12 +5,11 @@ import { SESSION_COOKIE } from '../session';
 import type {
   Project,
   ProjectHealth,
-  FlakyTest,
   TestRun,
   RunDetail,
   TestHistory,
-  TestTrend,
-  AnalysisResponse,
+  ProjectTests,
+  TestHealth,
 } from '../../app.d';
 
 const API_URL = PUBLIC_API_URL || 'http://localhost:8080';
@@ -111,15 +110,10 @@ export function createApi(sessionToken: string | null, clientIp: string | null) 
       return fetchJson<ProjectHealth>(`/api/v1/projects/${projectId}/health`);
     },
 
-    async getFlakyTests(
-      projectId: string,
-      status: string = 'active',
-      limit: number = 100
-    ): Promise<FlakyTest[]> {
-      const data = await fetchJson<{ flakyTests: FlakyTest[] }>(
-        `/api/v1/projects/${projectId}/flaky-tests?status=${status}&limit=${limit}`
-      );
-      return data.flakyTests;
+    /** Every test of the project. Without `days`, over the project's own window. */
+    async getProjectTests(projectId: string, days: number | null = null): Promise<ProjectTests> {
+      const query = days === null ? '' : `?days=${days}`;
+      return fetchJson<ProjectTests>(`/api/v1/projects/${projectId}/tests${query}`);
     },
 
     async getProjectRuns(projectId: string, limit: number = 20): Promise<TestRun[]> {
@@ -139,21 +133,9 @@ export function createApi(sessionToken: string | null, clientIp: string | null) 
       return fetchJson<TestHistory>(`/api/v1/tests/${encodedName}/history?project=${projectId}`);
     },
 
-    async getTestTrend(testName: string, projectId: string, days: number = 30): Promise<TestTrend> {
+    async getTestHealth(testName: string, projectId: string): Promise<TestHealth> {
       const encodedName = encodeURIComponent(testName);
-      return fetchJson<TestTrend>(
-        `/api/v1/tests/${encodedName}/trend?project=${projectId}&days=${days}`
-      );
-    },
-
-    async getAnalysis(
-      projectId: string,
-      days: number = 14,
-      threshold: number = 0.05
-    ): Promise<AnalysisResponse> {
-      return fetchJson<AnalysisResponse>(
-        `/api/v1/projects/${projectId}/analysis?days=${days}&threshold=${threshold}`
-      );
+      return fetchJson<TestHealth>(`/api/v1/tests/${encodedName}/health?project=${projectId}`);
     },
 
     /**

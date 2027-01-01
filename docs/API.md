@@ -795,6 +795,61 @@ exist.
 - `daily` holds 14 UTC days, today last, all branches together. `failed` and
   `retried` are `null`, not `0`, on a day without runs.
 
+#### Get Project Tests
+
+```http
+GET /api/v1/projects/:id/tests?days=14
+```
+
+Every test of the window with its [verdict](#health-verdict), its latest
+results and whether it is muted: the data of the dashboard's Tests page.
+Responds `404` if the project doesn't exist.
+
+**Query Parameters:**
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `days` | number | No | the project's `windowDays` | Window in days, clamped to `[1, 90]` |
+
+**Response:**
+```json
+{
+  "windowDays": 14,
+  "minRuns": 3,
+  "defaultBranch": "main",
+  "lastRunAt": "2024-12-11T12:00:00.000Z",
+  "tests": [
+    {
+      "testName": "Orders > downloads an invoice",
+      "testFile": "e2e/orders.spec.ts",
+      "verdict": "broken",
+      "unstableCommits": 0,
+      "totalCommits": 20,
+      "consecutiveFailures": 6,
+      "failingSince": "2024-12-10T06:00:00.000Z",
+      "recent": ["passed", "failed", "failed", "failed", "failed", "failed", "failed"],
+      "lastError": "TimeoutError: locator.click: Timeout 30000ms exceeded.",
+      "totalRuns": 20,
+      "flakeRate": 0.3,
+      "lastSeen": "2024-12-11T12:00:00.000Z",
+      "muted": false,
+      "mutedAt": null,
+      "flakyTestId": "9b2c0f0e-6a3b-4c43-8a59-2f1f6a0d7a11"
+    }
+  ]
+}
+```
+
+- The list is not paginated. Tests that need attention come first, worst
+  first, then the muted ones, then the rest.
+- A muted test stays in the list even without results in the window, because
+  CI skips it.
+- `flakeRate` is the share of runs that failed or passed on retry. It is
+  `null`, not `0`, for a test without runs.
+- `mutedAt` is `null` for a test that is not muted, and for one muted before
+  the history of mutes existed.
+- `recent`, `lastError` and `flakyTestId` follow the rules of
+  [Get Project Health](#get-project-health).
+
 #### Get Flake Rate Trend
 
 ```http
@@ -1266,6 +1321,68 @@ configured and old runs are pruned, days older than that window have no
 rows left — they report `totalRuns: 0` and `flakeRate: null`, identical to
 a day that genuinely had no runs. The trend silently shortens; it does not
 error.
+
+#### Get Test Health
+
+```http
+GET /api/v1/tests/:name/health?project=project-id
+```
+
+The [verdict](#health-verdict) of one test over the project's `windowDays`,
+with the numbers and the latest failure that explain it: the data of the
+dashboard's test page. `project` is required. A test the project never saw
+gets empty numbers, not a `404`, like [Get Test History](#get-test-history).
+
+**Response:**
+```json
+{
+  "testName": "Checkout > should complete purchase",
+  "windowDays": 14,
+  "minRuns": 3,
+  "flakeThreshold": 0.05,
+  "defaultBranch": "main",
+  "lastRunAt": "2024-12-11T12:00:00.000Z",
+  "verdict": "flaky",
+  "unstableCommits": 2,
+  "totalCommits": 20,
+  "consecutiveFailures": 0,
+  "failingSince": null,
+  "recent": ["passed", "flaky", "passed", "failed", "passed"],
+  "lastError": "Error: expect(locator).toHaveText(expected) failed",
+  "totalRuns": 20,
+  "passed": 17,
+  "failed": 1,
+  "flaky": 2,
+  "flakeRate": 0.15,
+  "avgDurationMs": 4900,
+  "lastPassedAt": "2024-12-11T12:00:00.000Z",
+  "flakyTestId": "9b2c0f0e-6a3b-4c43-8a59-2f1f6a0d7a11",
+  "muted": { "at": "2024-12-10T09:00:00.000Z", "automatic": false, "until": null },
+  "latestFailure": {
+    "runId": "uuid",
+    "branch": "main",
+    "commitSha": "39056a4",
+    "createdAt": "2024-12-11T06:00:00.000Z",
+    "status": "failed",
+    "message": "Error: expect(locator).toHaveText(expected) failed",
+    "stack": "Error: expect(locator).toHaveText(expected) failed\n    at checkout.spec.ts:42:5"
+  },
+  "daily": [
+    { "date": "2024-12-10", "runs": 0, "failed": null, "retried": null },
+    { "date": "2024-12-11", "runs": 4, "failed": 1, "retried": 1 }
+  ]
+}
+```
+
+- `recent` holds up to 40 results. `flaky` in `recent` and `latestFailure.status`
+  means that the test passed on retry.
+- `muted` is `null` for a test that is not muted. `until` is set for an
+  automatic mute, which ends by itself.
+- `latestFailure` is `null` without a failure in the window.
+- `lastPassedAt` is the latest pass on the first attempt, inside the window or
+  not.
+- `daily` has one entry per UTC day of the window, 30 at most, today last.
+  `failed` and `retried` are `null`, not `0`, on a day without runs.
 
 #### Get Flaky Test by ID
 

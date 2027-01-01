@@ -118,7 +118,7 @@ describe('+page (overview)', () => {
     await expect.element(page.getByRole('link', { name: /2 failed/ })).toHaveAttribute('href', '/runs/r1?project=p1');
     await expect
       .element(page.getByRole('link', { name: /1 test is muted/ }))
-      .toHaveAttribute('href', '/flaky?status=ignored&project=p1');
+      .toHaveAttribute('href', '/tests?state=muted&project=p1');
   });
 
   it('fits a phone without sideways scrolling', async () => {

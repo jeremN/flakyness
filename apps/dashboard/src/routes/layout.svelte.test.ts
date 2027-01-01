@@ -3,9 +3,9 @@ import { createRawSnippet } from 'svelte';
 // The query string here is load-bearing: it lets tests assert that project-link
 // hrefs (built via `projectHref` -> `withQueryParam`) both PRESERVE an existing
 // param (`team=t1`) and SET `project=` rather than appending a duplicate. A
-// bare `/flaky` mock would leave that round-trip unexercised (finding #1, task
+// bare `/tests` mock would leave that round-trip unexercised (finding #1, task
 // 6 review round 1).
-vi.mock('$app/state', () => ({ page: { url: new URL('http://localhost/flaky?team=t1') } }));
+vi.mock('$app/state', () => ({ page: { url: new URL('http://localhost/tests?team=t1') } }));
 import { render } from 'vitest-browser-svelte';
 import { page as vitestPage, userEvent } from 'vitest/browser';
 import Layout from './+layout.svelte';
@@ -59,7 +59,7 @@ describe('+layout', () => {
   //
   // Finding #2 (task 6 review round 2): the FIRST version of this test only
   // rendered one project against one mocked URL, so it pinned a coincidence —
-  // a body hardcoded to `return '/flaky?team=t1&project=p1';`, ignoring both
+  // a body hardcoded to `return '/tests?team=t1&project=p1';`, ignoring both
   // its arguments, also made it pass. Rendering a SECOND project with a
   // different id closes that gap: a hardcoded literal cannot produce two
   // different values for two different links, so this table proves the
@@ -73,10 +73,10 @@ describe('+layout', () => {
     await openProjects();
     await expect
       .element(vitestPage.getByRole('link', { name: 'Proj One' }))
-      .toHaveAttribute('href', '/flaky?team=t1&project=p1');
+      .toHaveAttribute('href', '/tests?team=t1&project=p1');
     await expect
       .element(vitestPage.getByRole('link', { name: 'Proj Two' }))
-      .toHaveAttribute('href', '/flaky?team=t1&project=p3');
+      .toHaveAttribute('href', '/tests?team=t1&project=p3');
   });
 
   // Minor #3 (task 6 review round 1): isSelectedProject had zero assertion
@@ -107,7 +107,7 @@ describe('+layout', () => {
 
   it('marks the current section in the navigation, and only it', async () => {
     render(Layout, { props: { children, data: data() } });
-    // $app/state is mocked to url=/flaky, which belongs to "Tests".
+    // $app/state is mocked to url=/tests, which belongs to "Tests".
     await expect.element(vitestPage.getByRole('link', { name: 'Tests' })).toHaveAttribute('aria-current', 'page');
     await expect.element(vitestPage.getByRole('link', { name: 'Overview' })).not.toHaveAttribute('aria-current');
   });

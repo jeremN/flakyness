@@ -64,7 +64,7 @@
       {/if}
       {#if data.health.muted.total > 0}
         <a
-          href="/flaky?status=ignored&project={data.selectedProject.id}"
+          href="/tests?state=muted&project={data.selectedProject.id}"
           class="card flex items-center gap-3 px-4 py-3.5 hover:bg-subtle"
         >
           <Icon name="bell-off" class="text-fg-muted" />

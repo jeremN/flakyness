@@ -1,7 +1,6 @@
 // Append `project=<id>` to a href, choosing `?` or `&` by whether the href
 // already has a query string. An `undefined` projectId leaves the href
-// untouched. Shared by the flaky filter pills and the layout nav (which
-// previously hand-rolled two slightly different copies of this).
+// untouched. Used by the layout nav.
 export function appendProjectParam(href: string, projectId: string | undefined): string {
   if (!projectId) return href;
   const sep = href.includes('?') ? '&' : '?';
@@ -41,9 +40,15 @@ export function projectSwitchHref(url: Pick<URL, 'pathname' | 'search'>, project
   const pathname = path.startsWith('/runs/')
     ? '/runs'
     : path.startsWith('/tests/')
-      ? '/flaky'
+      ? '/tests'
       : path.startsWith('/admin')
         ? '/'
         : path;
   return withQueryParam({ pathname, search: url.search }, 'project', projectId);
+}
+
+// The address of a form action on the current page. The query string stays in
+// it, so that without JavaScript the reader comes back to the same filters.
+export function formActionHref(url: Pick<URL, 'search'>, action: string): string {
+  return url.search.length > 1 ? `${url.search}&/${action}` : `?/${action}`;
 }

@@ -172,14 +172,17 @@ describe('lib/api', () => {
     vi.unstubAllGlobals();
   });
 
-  it('getFlakyTests builds the URL with the given status', async () => {
-    const fetchMock = vi.fn(async (_url: string) => new Response(JSON.stringify({ flakyTests: [] }), { status: 200 }));
+  it('getProjectTests leaves the window to the project unless days are given', async () => {
+    const fetchMock = vi.fn(async (_url: string) => new Response(JSON.stringify({ tests: [] }), { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
 
-    await createApi(null, null).getFlakyTests('p1', 'resolved');
+    await createApi(null, null).getProjectTests('p1');
+    await createApi(null, null).getProjectTests('p1', 30);
 
-    const calledUrl = fetchMock.mock.calls[0][0] as string;
-    expect(calledUrl).toContain('/projects/p1/flaky-tests?status=resolved');
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      'http://localhost:8080/api/v1/projects/p1/tests',
+      'http://localhost:8080/api/v1/projects/p1/tests?days=30',
+    ]);
   });
 
   it('getProjectRuns builds the URL with the given limit', async () => {
@@ -226,36 +229,6 @@ describe('lib/api', () => {
     expect(calledUrl).toContain('loads%20100%25%20of%20items');
   });
 
-  it('getAnalysis builds the URL with the given days and threshold, and defaults', async () => {
-    const fetchMock = vi.fn(async (_url: string) =>
-      new Response(
-        JSON.stringify({ windowDays: 14, threshold: 0.05, flakyTests: [], allTests: [] }),
-        { status: 200 }
-      )
-    );
-    vi.stubGlobal('fetch', fetchMock);
-
-    await createApi(null, null).getAnalysis('p1', 30, 0.1);
-
-    const calledUrl = fetchMock.mock.calls[0][0] as string;
-    expect(calledUrl).toContain('/projects/p1/analysis?days=30&threshold=0.1');
-  });
-
-  it('getAnalysis defaults to 14 days and 0.05 threshold', async () => {
-    const fetchMock = vi.fn(async (_url: string) =>
-      new Response(
-        JSON.stringify({ windowDays: 14, threshold: 0.05, flakyTests: [], allTests: [] }),
-        { status: 200 }
-      )
-    );
-    vi.stubGlobal('fetch', fetchMock);
-
-    await createApi(null, null).getAnalysis('p1');
-
-    const calledUrl = fetchMock.mock.calls[0][0] as string;
-    expect(calledUrl).toContain('/projects/p1/analysis?days=14&threshold=0.05');
-  });
-
   it('getProjectHealth reads the health endpoint and keeps a null day null', async () => {
     const daily = [{ date: '2026-07-12', runs: 0, failed: null, retried: null }];
     const fetchMock = vi.fn(async (_url: string) => new Response(JSON.stringify({ daily }), { status: 200 }));
@@ -267,40 +240,15 @@ describe('lib/api', () => {
     expect(fetchMock.mock.calls[0][0] as string).toMatch(/\/api\/v1\/projects\/p1\/health$/);
   });
 
-  it('getTestTrend encodes the test name and builds the URL with project and days', async () => {
-    const fetchMock = vi.fn(async (_url: string) =>
-      new Response(
-        JSON.stringify({
-          testName: 'loads 100% of items',
-          projectId: 'p1',
-          days: 30,
-          direction: 'stable',
-          trend: [],
-        }),
-        { status: 200 }
-      )
-    );
+  it('getTestHealth encodes the test name exactly once', async () => {
+    const fetchMock = vi.fn(async (_url: string) => new Response(JSON.stringify({}), { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
 
-    await createApi(null, null).getTestTrend('loads 100% of items', 'p1', 30);
+    await createApi(null, null).getTestHealth('loads 100% of items', 'p1');
 
-    const calledUrl = fetchMock.mock.calls[0][0] as string;
-    expect(calledUrl).toContain('/tests/loads%20100%25%20of%20items/trend?project=p1&days=30');
-  });
-
-  it('getTestTrend defaults to a 30-day window', async () => {
-    const fetchMock = vi.fn(async (_url: string) =>
-      new Response(
-        JSON.stringify({ testName: 't', projectId: 'p1', days: 30, direction: 'stable', trend: [] }),
-        { status: 200 }
-      )
+    expect(fetchMock.mock.calls[0][0]).toBe(
+      'http://localhost:8080/api/v1/tests/loads%20100%25%20of%20items/health?project=p1'
     );
-    vi.stubGlobal('fetch', fetchMock);
-
-    await createApi(null, null).getTestTrend('t', 'p1');
-
-    const calledUrl = fetchMock.mock.calls[0][0] as string;
-    expect(calledUrl).toContain('&days=30');
   });
 
   // `Authorization` is undefined here only because READ_TOKEN is unset in this

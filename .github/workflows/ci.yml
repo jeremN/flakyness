@@ -168,6 +168,8 @@ jobs:
       # auth path AND the posture docs/GETTING_STARTED.md recommends for
       # production, which is exactly why it must be the one CI exercises.
       READ_TOKEN: test-read-token-for-ci
+      # `secrets` can't be read in a step's `if:`, so expose only its presence.
+      PILOT_CONFIGURED: ${{ secrets.FLACKYNESS_TOKEN != '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
@@ -248,6 +250,23 @@ jobs:
             cat /tmp/dogfood-response.json
             exit 1
           fi
+
+      # Report this run to the hosted Flackyness pilot, which keeps the history
+      # the throwaway database above loses at the end of the job. Runs on a
+      # failed suite too: those runs are the ones worth recording. Skipped
+      # when the secret is absent (fork and Dependabot PRs don't receive it).
+      # The URL and project id are not secret: reads need READ_TOKEN there.
+      - name: Report to the Flackyness pilot
+        if: ${{ !cancelled() && env.PILOT_CONFIGURED == 'true' }}
+        continue-on-error: true
+        uses: ./
+        with:
+          api-url: https://api-production-ead66b81.up.railway.app
+          token: ${{ secrets.FLACKYNESS_TOKEN }}
+          project-id: ac6d6eca-7d54-4b1f-b438-06a592396636
+          report-path: apps/dashboard/playwright-report/report.json
+          # This workflow's token is read-only, so it can't comment.
+          comment: 'false'
 
       - name: Upload Playwright HTML report
         if: failure()

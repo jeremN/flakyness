@@ -13,8 +13,11 @@
 //    lockfile change, and security updates fail on it with pnpm
 //    `misconfigured_tooling` (plans/README.md follow-up #23).
 //
+// 3. The `playwright` group is the first group and names every Playwright
+//    package. Split across two PRs, each half fails CI (PRs #232 and #233).
+//
 // This is a STATIC SCAN, not a test of Dependabot's behavior. It does not
-// check ecosystems, ignore rules, schedules or groups.
+// check ecosystems, ignore rules, schedules or the other groups.
 import { describe, it, expect, beforeAll } from 'vitest';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -121,5 +124,12 @@ describe('dependabot.yml workspace coverage', () => {
   it('lists no workspace subdirectory (duplicate PRs, broken security updates)', () => {
     const subdirEntries = dependabotText.match(/"\/(apps|packages)\/[^"]*"/g) ?? [];
     expect(subdirEntries).toEqual([]);
+  });
+
+  it('keeps every Playwright package in one group, listed before the type-based groups', () => {
+    const firstGroup = /\n {4}groups:\n {6}([\w-]+):\n((?: {8}.*\n)+)/.exec(dependabotText);
+    expect(firstGroup?.[1]).toBe('playwright');
+    const patterns = [...(firstGroup?.[2] ?? '').matchAll(/- "([^"]+)"/g)].map((m) => m[1]);
+    expect(patterns.sort()).toEqual(['@axe-core/playwright', '@playwright/test', 'playwright']);
   });
 });

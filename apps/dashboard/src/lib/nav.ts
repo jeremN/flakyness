@@ -36,6 +36,33 @@ export function adminNav(isGlobalAdmin: boolean): NavItem[] {
   ];
 }
 
+/** The main button of a page, shown at the end of the top bar. */
+export interface PageAction {
+  label: string;
+  icon?: IconName;
+  /** Where the button leads. */
+  href?: string;
+  /** Or the id of the form that the button submits. */
+  form?: string;
+}
+
+/** The id of the form on a project's settings page. */
+export const SETTINGS_FORM = 'project-settings';
+
+// The dialogs and panels open from the address, so that these can be links.
+const ACTIONS: { path: RegExp; action: PageAction; globalAdmin?: boolean }[] = [
+  { path: /^\/admin(\/new)?$/, action: { label: 'New project', icon: 'plus', href: '/admin/new' }, globalAdmin: true },
+  { path: /^\/admin\/teams$/, action: { label: 'New team', icon: 'plus', href: '/admin/teams?new' }, globalAdmin: true },
+  { path: /^\/admin\/users$/, action: { label: 'New user', icon: 'plus', href: '/admin/users?new' }, globalAdmin: true },
+  { path: /^\/admin\/[^/]+\/rules$/, action: { label: 'Add a rule', icon: 'plus', href: '?rule=new' } },
+  { path: /^\/admin\/[^/]+$/, action: { label: 'Save changes', form: SETTINGS_FORM } },
+];
+
+export function pageAction(path: string, isGlobalAdmin: boolean): PageAction | null {
+  const match = ACTIONS.find((entry) => entry.path.test(path));
+  return match && (isGlobalAdmin || !match.globalAdmin) ? match.action : null;
+}
+
 export function isActive(item: NavItem, path: string): boolean {
   return path === item.href || (item.owns?.(path) ?? false);
 }

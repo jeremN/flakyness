@@ -6,7 +6,7 @@ test.describe('admin console (/admin)', () => {
 
     // Create
     await page.goto('/admin/new');
-    await page.getByLabel('Project name').fill(name);
+    await page.getByLabel('Name').fill(name);
     await page.getByRole('button', { name: 'Create project' }).click();
 
     // Token is revealed exactly once
@@ -14,6 +14,9 @@ test.describe('admin console (/admin)', () => {
     await expect(tokenPanel).toBeVisible();
     const tokenText = await tokenPanel.locator('code').textContent();
     expect(tokenText?.trim().length ?? 0).toBeGreaterThan(0);
+
+    await page.getByRole('button', { name: 'I saved it' }).click();
+    await expect(page).toHaveURL(/\/admin$/);
 
     // Reload the create page — the token is gone (never re-fetchable)
     await page.goto('/admin/new');
@@ -25,10 +28,28 @@ test.describe('admin console (/admin)', () => {
     await expect(row).toBeVisible();
 
     // Open detail, delete with typed confirmation
-    await row.getByRole('link', { name: 'Manage' }).click();
-    const deleteBtn = page.getByRole('button', { name: 'Delete permanently' });
+    await row.getByRole('link', { name }).click();
+    await expect(page).toHaveURL(/\/admin\/[0-9a-f-]+$/);
+
+    // The button of the top bar saves the form of the page, percentages included
+    await page.getByLabel('Flaky from').fill('7.5');
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await expect(page.getByText('Settings saved')).toBeVisible();
+    await page.reload();
+    await expect(page.getByLabel('Flaky from')).toHaveValue('7.5');
+
+    // A new token replaces the first one, after a confirmation
+    await page.getByRole('button', { name: 'Create a new token' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', { name: 'Create a new token' }).click();
+    await expect(tokenPanel.locator('code')).not.toHaveText(tokenText ?? '');
+    await page.getByRole('button', { name: 'I saved it' }).click();
+    await expect(dialog).toBeHidden();
+
+    await page.getByRole('button', { name: 'Delete project' }).click();
+    const deleteBtn = dialog.getByRole('button', { name: 'Delete project' });
     await expect(deleteBtn).toBeDisabled();
-    await page.getByLabel('Type the project name to confirm').fill(name);
+    await dialog.getByLabel(/to confirm$/).fill(name);
     await expect(deleteBtn).toBeEnabled();
     await deleteBtn.click();
 

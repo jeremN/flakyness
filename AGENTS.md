@@ -42,6 +42,12 @@ SvelteKit dashboard. Deep context: `.agent/CONTEXT.md`. API contract:
   change them with `setPrivateEnv({...})` and clear them with
   `resetPrivateEnv()` in `afterEach`. A new variable needs an entry in
   `src/env.ts` AND in the matching stub.
+- **Links and forms on a page whose address holds its state** (filters,
+  `?rule=`, `?team=`, `?new`): `data-sveltekit-noscroll` and
+  `data-sveltekit-keepfocus` do nothing in SvelteKit 3, write
+  `data-sveltekit-reset="false"`. After a form action, `update()` goes to the
+  address of the action and drops the query: use `#lib/in-place.ts` (or
+  `update({ navigate: false })`), or keep the query with `formActionHref`.
 - **TypeScript is split across the workspace**: `apps/api` is on **TS 7**;
   `apps/dashboard` is pinned to **TS 6** because `svelte-check` 4.x crashes
   under TS 7 (it reads `ts.default.sys`, which the native rewrite removed).

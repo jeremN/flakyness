@@ -6,6 +6,7 @@ import {
   validateConfigForm,
   buildConfigPatch,
   CONFIG_FIELD_SPECS,
+  toPercent,
 } from './admin-validation';
 
 describe('validateNumericField', () => {
@@ -81,7 +82,7 @@ describe('validateConfigForm', () => {
   it('flags retentionDays below windowDays as a cross-field error', () => {
     const r = validateConfigForm({ windowDays: '30', retentionDays: '10' });
     expect(r.valid).toBe(false);
-    expect(r.errors.retentionDays).toBe('must be at least the flake window (windowDays)');
+    expect(r.errors.retentionDays).toBe('must be at least the detection period');
   });
   it('does not cross-check when only one of the two is set', () => {
     expect(validateConfigForm({ retentionDays: '10' }).valid).toBe(true);
@@ -101,6 +102,18 @@ describe('buildConfigPatch', () => {
     const patch = buildConfigPatch({ flakeThreshold: '', windowDays: '14' }, false);
     expect(patch.flakeThreshold).toBeNull();
     expect(patch.windowDays).toBe(14);
+  });
+  // Typed as a percentage, stored as a share with four decimals.
+  it('turns a percentage into a share, and back', () => {
+    const patch = buildConfigPatch({ flakeThreshold: '7.5', quarantineThreshold: '33.333' }, false);
+    expect(patch.flakeThreshold).toBe(0.075);
+    expect(patch.quarantineThreshold).toBe(0.3333);
+    expect(toPercent(0.075)).toBe(7.5);
+    expect(toPercent(0.07)).toBe(7);
+  });
+  it('checks a percentage from 0 to 100', () => {
+    expect(validateConfigForm({ flakeThreshold: '100' }).valid).toBe(true);
+    expect(validateConfigForm({ quarantineThreshold: '101' }).errors.quarantineThreshold).toBe('must be between 0 and 100');
   });
   it('maps empty webhook fields to null and keeps set strings verbatim', () => {
     const patch = buildConfigPatch(

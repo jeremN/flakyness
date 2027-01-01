@@ -1,9 +1,10 @@
 <script lang="ts">
   import { enhance } from '$app/forms';
+  import CenteredForm from '#lib/components/CenteredForm.svelte';
+  import Field from '#lib/components/Field.svelte';
 
-  // Manual form-result type (Global Constraint 3) — mirrors admin/new's
-  // CreateFormResult. `password` is deliberately absent: the action never
-  // returns it, so there is nothing here to accidentally re-render.
+  // `password` is left out on purpose: the action never returns it, so there is
+  // nothing here to render again by accident.
   interface LoginFormResult {
     email?: string;
     error?: string;
@@ -16,49 +17,22 @@
 </script>
 
 <svelte:head>
-  <title>Log in | Flackyness</title>
+  <title>Sign in | Flackyness</title>
 </svelte:head>
 
-<div class="flex items-center justify-center min-h-[70vh]">
-  <div class="card p-8 w-full max-w-sm flex flex-col gap-4">
-    <div class="text-center">
-      <h1 class="text-2xl font-bold text-fg">Flackyness</h1>
-      <p class="text-muted text-sm mt-1">Sign in to your account</p>
-    </div>
-
-    {#if form?.error}
-      <div role="alert" class="rounded-lg border border-edge bg-danger-soft px-4 py-3 text-sm text-danger-text">
-        {form.error}
-      </div>
-    {/if}
-
-    <form method="POST" use:enhance class="flex flex-col gap-4">
-      <div>
-        <label for="email" class="block text-sm font-medium text-fg mb-1">Email</label>
-        <input
-          id="email"
-          name="email"
-          type="email"
-          autocomplete="email"
-          required
-          value={form?.email ?? ''}
-          class="w-full border border-subtle rounded-lg px-3 py-2 text-sm"
-        />
-      </div>
-      <div>
-        <label for="password" class="block text-sm font-medium text-fg mb-1">Password</label>
-        <!-- No `value` binding: a failed submit must not put the submitted
-             password back in the DOM. -->
-        <input
-          id="password"
-          name="password"
-          type="password"
-          autocomplete="current-password"
-          required
-          class="w-full border border-subtle rounded-lg px-3 py-2 text-sm"
-        />
-      </div>
-      <button type="submit" class="pill-btn pill-btn-primary w-full justify-center">Sign in</button>
-    </form>
-  </div>
-</div>
+<CenteredForm title="Sign in to Flackyness" text="Your administrator gave you an account." error={form?.error}>
+  <form method="POST" use:enhance class="flex flex-col gap-5">
+    <Field id="email" label="Email">
+      {#snippet children(control)}
+        <input {...control} name="email" type="email" autocomplete="email" required value={form?.email ?? ''} class="field" />
+      {/snippet}
+    </Field>
+    <Field id="password" label="Password">
+      {#snippet children(control)}
+        <!-- No `value`: a failed submit must not put the password back in the page. -->
+        <input {...control} name="password" type="password" autocomplete="current-password" required class="field" />
+      {/snippet}
+    </Field>
+    <button type="submit" class="pill-btn pill-btn-primary h-9 w-full justify-center max-md:h-11">Sign in</button>
+  </form>
+</CenteredForm>

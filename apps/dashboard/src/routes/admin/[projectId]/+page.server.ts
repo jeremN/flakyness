@@ -7,8 +7,10 @@ import type { AdminTeam } from '../../../app.d';
 export const load: PageServerLoad = async ({ params, locals }) => {
   const adminApi = createAdminApi(locals.sessionToken, locals.clientIp);
   let projects;
+  let rules;
   try {
-    ({ projects } = await adminApi.listProjects());
+    // The rules are only counted here, for the tab that leads to them.
+    [{ projects }, { rules }] = await Promise.all([adminApi.listProjects(), adminApi.listRules(params.projectId)]);
   } catch (e) {
     const status = e instanceof NotAuthenticatedError ? 403 : e instanceof AdminApiError ? e.statusCode : 502;
     throw error(status, e instanceof Error ? e.message : 'Failed to load project');
@@ -28,11 +30,11 @@ export const load: PageServerLoad = async ({ params, locals }) => {
   // Named `assignableTeams`, not `teams` (backlog #35): the root layout
   // already returns `teams` (the caller's own memberships), and a page key
   // with the same name shadows it in the merged PageData.
-  if (!locals.user?.isGlobalAdmin) return { project, assignableTeams: [] as AdminTeam[] };
+  if (!locals.user?.isGlobalAdmin) return { project, ruleCount: rules.length, assignableTeams: [] as AdminTeam[] };
 
   try {
     const { teams } = await adminApi.listTeams();
-    return { project, assignableTeams: teams };
+    return { project, ruleCount: rules.length, assignableTeams: teams };
   } catch (e) {
     const status = e instanceof NotAuthenticatedError ? 403 : e instanceof AdminApiError ? e.statusCode : 502;
     throw error(status, e instanceof Error ? e.message : 'Failed to load teams');

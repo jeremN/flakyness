@@ -5,10 +5,10 @@
   import ProjectMenu from '#lib/components/ProjectMenu.svelte';
   import { lastRunLabel } from '#lib/health.js';
   import { appendProjectParam } from '#lib/href.js';
-  import { adminNav, initials, isActive, MAIN_NAV, type NavItem } from '#lib/nav.js';
+  import { adminNav, initials, isActive, MAIN_NAV, pageAction, type NavItem } from '#lib/nav.js';
   import { version } from '../../package.json';
   import type { LayoutData } from './$types';
-  import type { ProjectHealth, RunDetail } from '../app.d';
+  import type { Project, ProjectHealth, RunDetail } from '../app.d';
 
   interface Props {
     children: import('svelte').Snippet;
@@ -21,11 +21,16 @@
   const administration = $derived(adminNav(data.user?.isGlobalAdmin ?? false));
   const inAdministration = $derived(administration.some((item) => isActive(item, path)));
   const current = $derived([...MAIN_NAV, ...administration].find((item) => isActive(item, path)));
-  // The last step of the breadcrumb on the page of one test or of one run.
+  // The last step of the breadcrumb on the page of one test, run or project.
   const detailName = $derived(
     page.params?.testName ??
-      (page.params?.runId ? ((page.data?.runDetail as RunDetail | null)?.run.commitSha.slice(0, 7) ?? 'Run') : undefined)
+      (page.params?.runId ? ((page.data?.runDetail as RunDetail | null)?.run.commitSha.slice(0, 7) ?? 'Run') : undefined) ??
+      (page.params?.projectId ? (page.data?.project as Project | undefined)?.name : undefined)
   );
+  const action = $derived(pageAction(path, data.user?.isGlobalAdmin ?? false));
+  // Somebody who still has to replace a temporary password can go nowhere else,
+  // so that page has no navigation, like the sign-in page.
+  const signedIn = $derived(data.user !== null && !data.user.mustChangePassword);
   const userName = $derived(data.user?.displayName || data.user?.email || '');
 
   // Only some pages load these; the top bar shows them when they are there.
@@ -105,7 +110,7 @@
   </a>
 {/snippet}
 
-{#if data.user}
+{#if signedIn && data.user}
   <ProjectMenu
     id="project-menu"
     projects={data.projects}
@@ -225,10 +230,16 @@
       class="min-w-0 flex-1 bg-panel md:my-2 md:mr-2 md:rounded-xl md:border md:border-hair"
       inert={menuOpen}
     >
-      <div class="flex h-14 items-center justify-between gap-4 border-b border-hair px-6 text-[13px] max-md:hidden">
+      <div class="flex h-14 items-center justify-between gap-4 border-b border-hair px-6 text-[13px] max-md:px-4 {action ? '' : 'max-md:hidden'}">
         <nav aria-label="Breadcrumb" class="min-w-0">
-          <ol class="flex items-center gap-2">
-            {#if data.selectedProject && !inAdministration}
+          <ol class="flex min-w-0 items-center gap-2">
+            {#if inAdministration}
+              <li class="flex items-center gap-2 text-fg-muted max-md:hidden">
+                Administration
+                <Icon name="chevron-right" size={14} class="text-fg-subtle" />
+              </li>
+            {/if}
+            {#if data.selectedProject && current && !inAdministration}
               <li class="flex min-w-0 items-center gap-2 text-fg-muted">
                 <span class="truncate">{data.selectedProject.name}</span>
                 <Icon name="chevron-right" size={14} class="text-fg-subtle" />
@@ -253,6 +264,14 @@
             </span>
           </div>
         {/if}
+        {#if action?.href}
+          <a href={action.href} data-sveltekit-reset="false" class="pill-btn pill-btn-primary shrink-0">
+            {#if action.icon}<Icon name={action.icon} size={15} />{/if}
+            {action.label}
+          </a>
+        {:else if action}
+          <button type="submit" form={action.form} class="pill-btn pill-btn-primary shrink-0">{action.label}</button>
+        {/if}
       </div>
 
       <div class="p-3 md:p-6">
@@ -266,12 +285,11 @@
     </main>
   </div>
 {:else}
-  <!-- Anonymous visitor (/login and any other route the session gate lets
-       through unauthenticated): render the page bare, with no chrome. A
-       `+page@.svelte` breakout cannot do this — /login has no layout above
-       the root to break out to — so the shell itself is gated on data.user
-       instead. Pairs with +layout.server.ts's `locals.user &&` fetch guard:
-       that one stops the DATA reaching an anonymous caller, this stops the
-       NAVIGATION. -->
-  {@render children()}
+  <!-- Nobody signed in, or a password to replace first: the page alone, without
+       navigation. +layout.server.ts also loads no data for an anonymous visitor. -->
+  <div class="min-h-screen bg-panel md:bg-shell md:p-2">
+    <main class="bg-panel md:min-h-[calc(100vh-1rem)] md:rounded-xl md:border md:border-hair md:py-[5vh]">
+      {@render children()}
+    </main>
+  </div>
 {/if}

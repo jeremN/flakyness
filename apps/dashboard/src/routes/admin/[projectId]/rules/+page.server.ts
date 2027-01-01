@@ -1,16 +1,14 @@
 import type { PageServerLoad, Actions } from './$types';
 import { error, fail } from '@sveltejs/kit';
+import { CONFIG_DEFAULTS, toPercent } from '#lib/admin-validation.js';
 import { createAdminApi, AdminApiError, NotAuthenticatedError } from '#lib/server/adminApi.js';
 import { validateRuleForm, buildRulePayload } from '#lib/rules-validation.js';
 
 export const load: PageServerLoad = async ({ params, parent, locals }) => {
   const adminApi = createAdminApi(locals.sessionToken, locals.clientIp);
 
-  // Reuse the project list the root layout already fetched via the PUBLIC api
-  // (+layout.server.ts) instead of spending an admin API call on a second list:
-  // the admin console runs entirely from one server IP, so a gratuitous admin
-  // call is exactly the per-IP pressure the rate-limit work addressed. Both
-  // endpoints enumerate every project, so the id set is identical.
+  // The root layout already has the public project list: an unknown project is
+  // a 404 without spending an admin call.
   //
   // Ordering note (Task 2 review, I1/M1): this runs — and can 404 on an
   // unknown project id — *before* `adminApi.listRules` below gets a chance to
@@ -36,14 +34,28 @@ export const load: PageServerLoad = async ({ params, parent, locals }) => {
   if (!project) throw error(404, 'Project not found');
 
   let rules;
+  let adminProjects;
   try {
-    ({ rules } = await adminApi.listRules(params.projectId));
+    [{ rules }, { projects: adminProjects }] = await Promise.all([
+      adminApi.listRules(params.projectId),
+      adminApi.listProjects(),
+    ]);
   } catch (e) {
     const status = e instanceof NotAuthenticatedError ? 403 : e instanceof AdminApiError ? e.statusCode : 502;
     throw error(status, e instanceof Error ? e.message : 'Failed to load rules');
   }
 
-  return { project, rules };
+  // What happens to a test that no rule matches, in the units the page shows.
+  const settings = adminProjects.find((p) => p.id === params.projectId);
+  return {
+    project,
+    rules,
+    fallback: {
+      enabled: settings?.autoQuarantineEnabled ?? false,
+      percent: settings?.quarantineThreshold != null ? toPercent(settings.quarantineThreshold) : CONFIG_DEFAULTS.quarantineThreshold,
+      days: settings?.quarantineTtlDays ?? CONFIG_DEFAULTS.quarantineTtlDays,
+    },
+  };
 };
 
 // Maps an adminApi throw to the right `fail`, tagged with the action name so
@@ -130,8 +142,10 @@ export const actions = {
     const adminApi = createAdminApi(locals.sessionToken, locals.clientIp);
     const form = await request.formData();
     const ruleId = String(form.get('ruleId') ?? '');
+    // `direction` comes from the menu of a rule, `to` (a position) from a drop.
     const direction = String(form.get('direction') ?? '');
-    if (ruleId === '' || (direction !== 'up' && direction !== 'down')) {
+    const to = String(form.get('to') ?? '');
+    if (ruleId === '' || (direction !== 'up' && direction !== 'down' && !/^\d+$/.test(to))) {
       return fail(400, { action: 'reorder', message: 'Invalid reorder request.' });
     }
 
@@ -147,12 +161,12 @@ export const actions = {
 
     const idx = order.indexOf(ruleId);
     if (idx === -1) return fail(400, { action: 'reorder', message: 'Rule not found.' });
-    const swapWith = direction === 'up' ? idx - 1 : idx + 1;
-    if (swapWith < 0 || swapWith >= order.length) {
-      // Already at the end in that direction — guarded no-op, no API call.
+    const target = direction === 'up' ? idx - 1 : direction === 'down' ? idx + 1 : Number(to);
+    if (target < 0 || target >= order.length || target === idx) {
+      // Already there, or at the end in that direction: no API call.
       return { action: 'reorder', success: true };
     }
-    [order[idx], order[swapWith]] = [order[swapWith], order[idx]];
+    order.splice(target, 0, ...order.splice(idx, 1));
 
     try {
       await adminApi.reorderRules(params.projectId, order);

@@ -1,11 +1,16 @@
 <script lang="ts">
+  import Icon from '#lib/components/Icon.svelte';
+  import Modal from '#lib/components/Modal.svelte';
+
   interface Props {
-    token: string;
+    title: string;
+    /** What the API says about it. */
     warning: string;
-    label?: string;
+    token: string;
+    onclose: () => void;
   }
 
-  let { token, warning, label = 'API token' }: Props = $props();
+  let { title, warning, token, onclose }: Props = $props();
   let copied = $state(false);
 
   async function copy() {
@@ -18,13 +23,15 @@
   }
 </script>
 
-<div class="card p-6 border border-edge bg-warning-soft" data-testid="token-reveal">
-  <h3 class="text-lg font-semibold text-fg mb-2">{label}</h3>
-  <p class="text-sm text-warning-text mb-3">{warning}</p>
-  <div class="flex items-center gap-2">
-    <code class="flex-1 font-mono text-sm bg-surface border border-subtle rounded-lg px-3 py-2 break-all">{token}</code>
-    <button type="button" class="pill-btn pill-btn-primary" onclick={copy}>
-      {copied ? 'Copied' : 'Copy'}
+<Modal {title} text={warning} {onclose} dismissible={false}>
+  <div data-testid="token-reveal" class="flex items-center gap-3 rounded-lg bg-subtle py-2.5 pr-2.5 pl-3.5">
+    <code class="min-w-0 flex-1 font-mono text-xs break-all">{token}</code>
+    <button type="button" class="pill-btn pill-btn-ghost shrink-0" onclick={copy}>
+      <Icon name={copied ? 'check' : 'copy'} size={15} />
+      <span aria-live="polite">{copied ? 'Copied' : 'Copy'}</span>
     </button>
   </div>
-</div>
+  <div class="mt-4 flex justify-end">
+    <button type="button" class="pill-btn pill-btn-primary" onclick={onclose}>I saved it</button>
+  </div>
+</Modal>

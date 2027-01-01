@@ -1551,12 +1551,15 @@ GET /api/v1/admin/projects
       "stats": {
         "totalRuns": 150,
         "totalTests": 5000,
-        "activeFlakyTests": 5
+        "activeFlakyTests": 5,
+        "lastRunAt": "2024-12-01T10:30:00.000Z"
       }
     }
   ]
 }
 ```
+
+`stats.lastRunAt` is `null` until the project receives its first report.
 
 `teamId` is the project's owning [team](#team--membership), or `null` if
 unassigned (the default). `projects.team_id` is `ON DELETE SET NULL`, so a

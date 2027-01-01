@@ -21,6 +21,7 @@ import { load, actions } from './+page.server';
 
 const mockedListTeams = vi.fn();
 const mockedListUsers = vi.fn();
+const mockedListProjects = vi.fn();
 const mockedCreateTeam = vi.fn();
 const mockedPatchTeam = vi.fn();
 const mockedDeleteTeam = vi.fn();
@@ -31,6 +32,7 @@ const mockedRemoveTeamMember = vi.fn();
 vi.mocked(createAdminApi).mockReturnValue({
   listTeams: mockedListTeams,
   listUsers: mockedListUsers,
+  listProjects: mockedListProjects,
   createTeam: mockedCreateTeam,
   patchTeam: mockedPatchTeam,
   deleteTeam: mockedDeleteTeam,
@@ -68,6 +70,7 @@ function formEvent(
 beforeEach(() => {
   mockedListTeams.mockReset();
   mockedListUsers.mockReset();
+  mockedListProjects.mockReset().mockResolvedValue({ projects: [] });
   mockedCreateTeam.mockReset();
   mockedPatchTeam.mockReset();
   mockedDeleteTeam.mockReset();
@@ -95,7 +98,7 @@ describe('teams load', () => {
     mockedListTeams.mockResolvedValue({ teams: [team()] });
     mockedListUsers.mockResolvedValue({ users: [] });
     const result = await load(loadEvent());
-    expect(result).toEqual({ teams: [team()], users: [] });
+    expect(result).toEqual({ teams: [team()], users: [], adminProjects: [] });
   });
 
   // Distinct, both non-null: an argument swap (createAdminApi(clientIp,
@@ -131,7 +134,7 @@ describe('create action', () => {
     mockedCreateTeam.mockResolvedValue({ team: team() });
     const result = await actions.create(formEvent({ name: 'New Team' }));
     expect(mockedCreateTeam).toHaveBeenCalledWith('New Team');
-    expect(result).toEqual({ success: true });
+    expect(result).toEqual({ success: true, createdTeamId: 't1' });
   });
 
   it('rejects an empty team name without calling the API', async () => {

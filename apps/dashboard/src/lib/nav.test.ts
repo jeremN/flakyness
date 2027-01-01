@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { adminNav, initials, isActive, MAIN_NAV } from './nav';
+import { adminNav, initials, isActive, MAIN_NAV, pageAction } from './nav';
 import { icons } from './icons';
 
 const active = (path: string) =>
@@ -23,6 +23,21 @@ describe('navigation', () => {
 
   it('keeps teams and users for global admins', () => {
     expect(adminNav(false).map((item) => item.label)).toEqual(['Projects']);
+  });
+});
+
+describe('pageAction', () => {
+  it.each([
+    ['/admin', 'New project', undefined],
+    ['/admin/new', 'New project', undefined],
+    ['/admin/p1', 'Save changes', 'Save changes'],
+    ['/admin/p1/rules', 'Add a rule', 'Add a rule'],
+    ['/admin/teams', 'New team', undefined],
+    ['/admin/users', 'New user', undefined],
+    ['/tests', undefined, undefined],
+  ])('%s: %s for a global admin, %s for a team admin', (path, global, team) => {
+    expect(pageAction(path, true)?.label).toBe(global);
+    expect(pageAction(path, false)?.label).toBe(team);
   });
 });
 

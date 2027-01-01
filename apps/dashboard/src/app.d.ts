@@ -227,6 +227,7 @@ export interface AdminProject {
     totalRuns: number;
     totalTests: number;
     activeFlakyTests: number;
+    lastRunAt: string | null;
   };
 }
 

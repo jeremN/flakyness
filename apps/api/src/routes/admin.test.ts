@@ -214,6 +214,11 @@ describeAdmin('Admin API Integration Tests', () => {
         expect(project.stats.totalRuns).toBe(2);
         expect(project.stats.totalTests).toBe(12);
         expect(project.stats.activeFlakyTests).toBe(2);
+        // An ISO date, like every other date of the API: a raw subquery gives
+        // the driver's own text format unless it is mapped.
+        const runs = await db.query.testRuns.findMany({ where: eq(testRuns.projectId, currentProjectId) });
+        const latest = Math.max(...runs.map((run) => run.createdAt.getTime()));
+        expect(project.stats.lastRunAt).toBe(new Date(latest).toISOString());
       } finally {
         if (projectId) {
           await app.request(`/api/v1/admin/projects/${projectId}`, {

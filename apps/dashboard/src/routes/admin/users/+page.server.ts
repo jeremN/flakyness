@@ -11,7 +11,8 @@ export async function load({ locals }: ServerLoadEvent) {
   const api = createAdminApi(locals.sessionToken, locals.clientIp);
   try {
     const { users } = await api.listUsers();
-    return { users };
+    // Ages are computed from this on the server and in the browser.
+    return { users, now: Date.now() };
   } catch (e) {
     // Every other admin load in the repo maps a fetch failure to an inline
     // error page instead of an unhandled 500 (admin/+page.server.ts,

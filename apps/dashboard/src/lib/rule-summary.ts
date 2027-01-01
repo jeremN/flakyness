@@ -1,35 +1,38 @@
-// One-line human summary of a quarantine rule for the console list. Pure; no
-// I/O. Output strings are asserted verbatim by the render + E2E tests — keep
-// the `≥` (U+2265) and separators exact.
+// A mute rule in plain words, for the list of a project's rules.
 import type { QuarantineRule } from '../app.d';
+import { toPercent } from './admin-validation';
 
+const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
+
+/** "Tests in e2e/*, from 20% of problem runs over 10 runs" */
 export function describeRule(rule: QuarantineRule): string {
-  const scope = describeSelectors(rule);
-  if (rule.action === 'exempt') {
-    return `exempt · ${scope || 'all tests'}`;
-  }
-  const cond = describeCondition(rule);
-  return scope ? `${scope} · ${cond}` : cond;
+  const tests = describeTests(rule);
+  return rule.action === 'exempt' ? tests : `${tests}, ${describeCondition(rule)}`;
 }
 
-function describeSelectors(rule: QuarantineRule): string {
-  const parts: string[] = [];
-  if (rule.selectorBranch) parts.push(rule.selectorBranch);
-  if (rule.selectorFile) parts.push(rule.selectorFile);
-  if (rule.selectorTag) parts.push(`#${rule.selectorTag}`);
-  return parts.join(' ');
+/** "Never mute", "Mute for 7 days". `defaultDays` applies when the rule sets none. */
+export function describeEffect(rule: QuarantineRule, defaultDays: number): string {
+  return rule.action === 'exempt' ? 'Never mute' : `Mute for ${plural(rule.ttlDays ?? defaultDays, 'day')}`;
+}
+
+function describeTests(rule: QuarantineRule): string {
+  const where = [
+    rule.selectorFile && `in ${rule.selectorFile}`,
+    rule.selectorTag && `tagged ${rule.selectorTag}`,
+    rule.selectorBranch && `on branch ${rule.selectorBranch}`,
+  ].filter(Boolean);
+  return where.length ? `Tests ${where.join(', ')}` : 'Any test';
 }
 
 function describeCondition(rule: QuarantineRule): string {
+  const period = rule.windowDays != null ? plural(rule.windowDays, 'day') : null;
   if (rule.conditionType === 'consecutive') {
-    const win = rule.windowDays != null ? ` / ${rule.windowDays}d` : '';
-    return `${rule.consecutiveFailures ?? '?'} consecutive fails${win}`;
+    const failures = rule.consecutiveFailures ?? 1;
+    return `after ${plural(failures, 'failure')}${failures > 1 ? ' in a row' : ''}${period ? ` over ${period}` : ''}`;
   }
-  if (rule.conditionType === 'flake_rate') {
-    const rate = rule.flakeThreshold != null ? rule.flakeThreshold.toFixed(2) : '?';
-    const runs = rule.minRuns != null ? ` over ≥ ${rule.minRuns} runs` : '';
-    const win = rule.windowDays != null ? ` / ${rule.windowDays}d` : '';
-    return `flake ≥ ${rate}${runs}${win}`;
+  if (rule.conditionType === 'flake_rate' && rule.flakeThreshold != null) {
+    const runs = rule.minRuns != null ? ` over ${plural(rule.minRuns, 'run')}` : '';
+    return `from ${toPercent(rule.flakeThreshold)}% of problem runs${runs}${period ? ` in ${period}` : ''}`;
   }
-  return 'no condition';
+  return 'without a condition';
 }

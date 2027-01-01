@@ -17,11 +17,11 @@ describe('ErrorState', () => {
 
   it('shows the retry button only when onRetry is provided', async () => {
     render(ErrorState, { props: { message: 'x', onRetry: () => {} } });
-    await expect.element(page.getByRole('button', { name: 'Try Again' })).toBeInTheDocument();
+    await expect.element(page.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
 
   it('hides the retry button when onRetry is absent', async () => {
     render(ErrorState, { props: { message: 'x' } });
-    await expect.element(page.getByRole('button', { name: 'Try Again' })).not.toBeInTheDocument();
+    await expect.element(page.getByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
   });
 });

@@ -119,10 +119,10 @@ test.describe('authentication', () => {
     // authenticates the very next request — the re-issued-cookie property
     // from Task 5, the one that fails silently in a unit test. A broken
     // re-issue would strand this on /change-password or bounce it to /login.
-    await page.getByLabel('Current password', { exact: true }).fill(user.temporaryPassword);
+    await page.getByLabel('Temporary password', { exact: true }).fill(user.temporaryPassword);
     await page.getByLabel('New password', { exact: true }).fill(NEW_PASSWORD);
-    await page.getByLabel('Confirm new password', { exact: true }).fill(NEW_PASSWORD);
-    await page.getByRole('button', { name: 'Change password' }).click();
+    await page.getByLabel('New password, again', { exact: true }).fill(NEW_PASSWORD);
+    await page.getByRole('button', { name: 'Save and continue' }).click();
     await expect(page).toHaveURL(/\/$/);
     await page.reload();
     await expect(page).toHaveURL(/\/$/);
@@ -174,7 +174,7 @@ test.describe('temp password reveal (admin console)', () => {
   test("a freshly created user's temporary password is shown exactly once", async ({ page }) => {
     const email = `e2e-reveal-${Date.now()}@example.test`;
 
-    await page.goto('/admin/users');
+    await page.goto('/admin/users?new');
     await page.getByLabel('Email').fill(email);
     await page.getByRole('button', { name: 'Create user' }).click();
 
@@ -183,10 +183,13 @@ test.describe('temp password reveal (admin console)', () => {
     const passwordText = await tokenPanel.locator('code').textContent();
     expect(passwordText?.trim().length ?? 0).toBeGreaterThan(0);
 
+    await page.getByRole('button', { name: 'I saved it' }).click();
+    await expect(page).toHaveURL(/\/admin\/users$/);
+
     // Reload the same page — the temporary password is never re-fetchable
     // (GET /admin/users never returns it), so the reveal must be gone.
     await page.reload();
     await expect(page.getByTestId('token-reveal')).not.toBeVisible();
-    await expect(page.getByRole('cell', { name: email })).toBeVisible();
+    await expect(page.getByRole('row', { name: email })).toBeVisible();
   });
 });

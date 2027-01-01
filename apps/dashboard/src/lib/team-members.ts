@@ -1,4 +1,4 @@
-import type { AdminUser, TeamSummary } from '../app.d';
+import type { AdminProject, AdminUser, TeamSummary } from '../app.d';
 
 export interface TeamMember {
   userId: string;
@@ -40,4 +40,35 @@ export function membersOfTeam(users: AdminUser[], teamId: string): TeamMember[] 
  */
 export function usersAvailableForTeam(users: AdminUser[], teamId: string): AdminUser[] {
   return users.filter((user) => !user.teams.some((t) => t.id === teamId));
+}
+
+/** The user that somebody typed: a full email, or a name that only one of them has. */
+export function findUser(users: AdminUser[], typed: string): AdminUser | null {
+  const wanted = typed.trim().toLowerCase();
+  if (!wanted) return null;
+  const byEmail = users.find((user) => user.email.toLowerCase() === wanted);
+  if (byEmail) return byEmail;
+  const byName = users.filter((user) => user.displayName?.toLowerCase() === wanted);
+  return byName.length === 1 ? byName[0] : null;
+}
+
+/** What a user may do, in one word. */
+export function accessLabel(user: AdminUser): string {
+  if (user.isGlobalAdmin) return 'Global admin';
+  if (user.teams.length === 0) return 'No team';
+  return user.teams.some((team) => team.role === 'team_admin') ? 'Team admin' : 'Member';
+}
+
+/** "3 members, 2 projects" */
+export function teamSummary(team: { memberCount: number; projectCount: number }): string {
+  const { memberCount, projectCount } = team;
+  const members = memberCount === 0 ? 'No member yet' : `${memberCount} ${memberCount === 1 ? 'member' : 'members'}`;
+  return `${members}, ${projectCount} ${projectCount === 1 ? 'project' : 'projects'}`;
+}
+
+/** What a team's page says about one of its projects. */
+export function projectState({ stats }: Pick<AdminProject, 'stats'>): string {
+  if (stats.totalRuns === 0) return 'No report yet';
+  if (stats.activeFlakyTests === 0) return 'No problem tests';
+  return `${stats.activeFlakyTests} problem ${stats.activeFlakyTests === 1 ? 'test' : 'tests'}`;
 }

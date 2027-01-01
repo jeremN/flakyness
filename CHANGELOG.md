@@ -24,6 +24,13 @@
 - `GET /api/v1/projects/:id/runs` accepts `offset`, `status` and `branch`, and
   also returns counts and branches. `GET /api/v1/projects/:id/runs/:runId` also
   returns `earlier` for each problem, and `slowest`.
+- New administration pages: projects with their last run and problem tests,
+  settings in percent, mute rules in plain words that move with the mouse, a
+  team's members and projects side by side, and users with a menu of actions.
+  A new project can be given to a team at once, and replacing a token asks for
+  a confirmation first.
+- New sign-in, password and error pages.
+- `GET /api/v1/admin/projects` also returns `stats.lastRunAt`.
 - The flake rate trend charts left the dashboard. The API still returns the
   trends.
 

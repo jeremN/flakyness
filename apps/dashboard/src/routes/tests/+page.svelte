@@ -105,8 +105,7 @@
         role="search"
         aria-label="This list"
         class="flex gap-2 max-lg:w-full"
-        data-sveltekit-keepfocus
-        data-sveltekit-noscroll
+        data-sveltekit-reset="false"
         data-sveltekit-replacestate
       >
         {#if data.selectedProject}<input type="hidden" name="project" value={data.selectedProject.id} />{/if}

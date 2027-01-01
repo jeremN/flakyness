@@ -76,6 +76,13 @@ describe('admin/new create action', () => {
     expect(mockedCreate).toHaveBeenCalledWith({ name: 'proj', gitlabProjectId: '42' });
   });
 
+  it('passes the chosen team, and gives it back when the name is refused', async () => {
+    mockedCreate.mockRejectedValue(new AdminApiError(409, 'taken'));
+    const result = (await actions.default(formEvent({ name: 'dup', teamId: 't1' }))) as any;
+    expect(mockedCreate).toHaveBeenCalledWith({ name: 'dup', teamId: 't1' });
+    expect(result.data).toEqual({ message: 'taken', name: 'dup', teamId: 't1' });
+  });
+
   it('forwards a duplicate-name 409 as a fail', async () => {
     mockedCreate.mockRejectedValue(new AdminApiError(409, 'Project with this name already exists'));
     const result = (await actions.default(formEvent({ name: 'dup' }))) as any;

@@ -1,22 +1,29 @@
 <script lang="ts">
   import type { PageData } from './$types';
-  import type { SubmitFunction } from '$app/forms';
   import { enhance } from '$app/forms';
+  import { goto } from '$app/navigation';
+  import { page } from '$app/state';
+  import Alert from '#lib/components/Alert.svelte';
+  import Avatar from '#lib/components/Avatar.svelte';
+  import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
+  import EmptyState from '#lib/components/EmptyState.svelte';
+  import Field from '#lib/components/Field.svelte';
+  import Icon from '#lib/components/Icon.svelte';
+  import Modal from '#lib/components/Modal.svelte';
+  import RowMenu from '#lib/components/RowMenu.svelte';
   import TokenReveal from '#lib/components/TokenReveal.svelte';
-  import { formatDateTime } from '#lib/format.js';
+  import { longAge } from '#lib/health.js';
+  import { accessLabel } from '#lib/team-members.js';
+  import { inPlace } from '#lib/in-place.js';
 
-  // Manual form-result type (Global Constraint 3, matching admin/teams): every
-  // action here returns either `{ success: true }` (plus temporaryPassword +
-  // warning for create/resetPassword) or `toFail`'s `{ error }`. One shared
-  // shape covers all four actions — the page doesn't need to know which action
-  // ran to render `form.error` into the single alert region, or the reveal
-  // when a password comes back.
+  // Every action returns `{ success }`, with a temporary password for two of
+  // them, or `{ error }`.
   interface UsersFormResult {
     success?: boolean;
     error?: string;
     temporaryPassword?: string;
     warning?: string;
-    /** Whose temporary password this is (create and resetPassword). */
+    /** Whose temporary password this is. */
     forUserId?: string;
   }
   interface Props {
@@ -25,219 +32,148 @@
   }
   let { data, form }: Props = $props();
 
-  const users = $derived(data.users);
-  // The signed-in admin's own row hides self-demotion, self-deletion and
-  // self-reset. The server refuses the first two (backlog #37), the API the
-  // third (backlog #24).
+  // Your own row offers no demotion, deletion or reset: the server refuses them.
   const myId = $derived(data.user?.id ?? null);
+  const creating = $derived(page.url.searchParams.has('new'));
 
-  // Name the account the temporary password belongs to (backlog #37). After
-  // several resets in a row, an unlabelled panel cannot be told apart. The
-  // email comes from the reloaded user list, never from a form field.
-  const revealFor = $derived(users.find((u) => u.id === form?.forUserId)?.email ?? null);
+  let dialog = $state<{ kind: 'reset' | 'delete'; userId: string } | null>(null);
+  const target = $derived(data.users.find((user) => user.id === dialog?.userId));
+  const nameOf = (user: PageData['users'][number]) => user.displayName ?? user.email;
 
-  // null = no user's reset confirmation is showing. Only one at a time.
-  let confirmingResetId = $state<string | null>(null);
+  // A result stays in `form` after its dialog is closed.
+  let closed = $state.raw<UsersFormResult | null>(null);
+  const shown = $derived(form === closed ? null : form);
 
-  // null = no user's delete confirmation is showing. Only one at a time.
-  let confirmingDeleteId = $state<string | null>(null);
-  let confirmEmail = $state('');
+  // The name comes from the reloaded list, never from a form field.
+  const passwordOwner = $derived(data.users.find((user) => user.id === form?.forUserId)?.email ?? null);
 
-  function startDelete(userId: string) {
-    confirmingDeleteId = userId;
-    confirmEmail = '';
-  }
-  function cancelDelete() {
-    confirmingDeleteId = null;
-    confirmEmail = '';
+  function show(kind: 'reset' | 'delete', userId: string) {
+    closed = form;
+    dialog = { kind, userId };
   }
 
-  // A successful delete removes the row entirely, so there's nothing left to
-  // confirm; a rejected/failed delete (e.g. the last-admin 409, or a typed
-  // email that doesn't match) leaves the confirm affordance open so the
-  // operator sees the inline error next to where they were, same idea as
-  // admin/teams' enhanceDelete.
-  const enhanceDelete: SubmitFunction = () => async ({ result, update }) => {
-    await update();
-    if (result.type === 'success') {
-      confirmingDeleteId = null;
-      confirmEmail = '';
-    }
-  };
-
-  // Submitting closes the confirmation whatever the outcome: an error lands
-  // in the alert region, a success in the reveal panel.
-  const enhanceReset: SubmitFunction = () => async ({ update }) => {
-    await update();
-    confirmingResetId = null;
-  };
+  function closeReveal() {
+    closed = form;
+    if (creating) goto('/admin/users', { replace: true });
+  }
 </script>
 
 <svelte:head>
-  <title>Users · Admin | Flackyness</title>
+  <title>Users · Administration | Flackyness</title>
 </svelte:head>
 
-<div class="mb-8">
-  <a href="/admin" class="text-sm text-link hover:underline">&larr; Back to admin</a>
-  <h1 class="text-2xl font-bold text-fg mt-2">Users</h1>
-  <p class="text-muted">Manage user accounts, global admin access, and passwords.</p>
-</div>
+<h1 class="sr-only">Users</h1>
 
-{#if form?.error}
-  <div role="alert" class="rounded-lg border border-edge bg-danger-soft px-4 py-3 text-sm text-danger-text mb-6 max-w-2xl">
-    {form.error}
-  </div>
-{/if}
+{#if shown?.error && !dialog && !creating}<Alert message={shown.error} class="mb-4" />{/if}
 
-{#if form?.success && form.temporaryPassword}
-  <div class="mb-6 max-w-2xl">
-    <TokenReveal
-      token={form.temporaryPassword}
-      warning={form.warning ?? ''}
-      label={revealFor ? `Temporary password for ${revealFor}` : 'Temporary password'}
-    />
-  </div>
-{/if}
-
-<!-- Create user -->
-<section class="card p-6 max-w-lg mb-8">
-  <h2 class="text-lg font-semibold text-fg mb-4">Create user</h2>
-  <form method="POST" action="?/create" use:enhance class="flex flex-col gap-3">
-    <div>
-      <label for="email" class="block text-sm font-medium text-fg mb-1">Email</label>
-      <input
-        id="email"
-        name="email"
-        type="email"
-        required
-        class="w-full border border-subtle rounded-lg px-3 py-2 text-sm"
-      />
-    </div>
-    <div>
-      <label for="displayName" class="block text-sm font-medium text-fg mb-1">
-        Display name <span class="text-muted">(optional)</span>
-      </label>
-      <input
-        id="displayName"
-        name="displayName"
-        type="text"
-        class="w-full border border-subtle rounded-lg px-3 py-2 text-sm"
-      />
-    </div>
-    <label class="flex items-center gap-2 text-sm text-fg">
-      <input type="checkbox" name="isGlobalAdmin" />
-      Global admin
-    </label>
-    <button type="submit" class="pill-btn pill-btn-primary self-start">Create user</button>
-  </form>
-</section>
-
-{#if users.length === 0}
-  <div class="card p-12 text-center">
-    <h3 class="text-lg font-semibold text-fg mb-2">No users yet</h3>
-    <p class="text-muted">Create a user above to give someone access to the dashboard.</p>
-  </div>
+{#if data.users.length === 0}
+  <EmptyState icon="user" title="No users yet" text="Create one to give someone access to the dashboard." />
 {:else}
-  <div class="card overflow-x-auto">
-    <table class="w-full">
-      <thead>
-        <tr class="text-left text-xs text-muted uppercase tracking-wider border-b border-subtle-light bg-subtle">
-          <th class="py-4 px-4 font-medium">Email</th>
-          <th class="py-4 px-4 font-medium">Display name</th>
-          <th class="py-4 px-4 font-medium">Global admin</th>
-          <th class="py-4 px-4 font-medium">Teams</th>
-          <th class="py-4 px-4 font-medium">Last login</th>
-          <th class="py-4 px-4 font-medium"></th>
+  <section class="card px-3 py-2 md:px-5 md:py-3">
+    <table class="w-full md:table-fixed text-[13px] text-fg-muted">
+      <thead class="text-left text-xs text-fg-subtle max-md:sr-only">
+        <tr>
+          <th class="py-2 font-normal">User</th>
+          <th class="w-32 py-2 font-normal max-md:hidden">Access</th>
+          <th class="w-40 py-2 font-normal max-lg:hidden">Teams</th>
+          <th class="w-28 py-2 text-right font-normal max-md:hidden">Last sign-in</th>
+          <th class="w-12 py-2"><span class="sr-only">Actions</span></th>
         </tr>
       </thead>
-      <tbody class="divide-y divide-hair">
-        {#each users as u (u.id)}
-          <tr class="hover:bg-subtle transition-colors">
-            <td class="py-4 px-4 font-medium text-fg">
-              {u.email}
-              {#if u.id === myId}<span class="text-xs text-muted font-normal">(you)</span>{/if}
+      <tbody>
+        {#each data.users as user (user.id)}
+          <tr>
+            <td class="py-2.5 max-md:w-full max-md:max-w-0">
+              <div class="flex items-center gap-3.5">
+                <Avatar name={nameOf(user)} />
+                <div class="min-w-0">
+                  <p class="truncate text-sm font-medium text-fg">{nameOf(user)}{#if user.id === myId}{' '}(you){/if}</p>
+                  {#if user.displayName}<p class="truncate">{user.email}</p>{/if}
+                  <p class="truncate text-xs md:hidden">{accessLabel(user)}</p>
+                </div>
+              </div>
             </td>
-            <td class="py-4 px-4 text-muted">{u.displayName ?? '—'}</td>
-            <td class="py-4 px-4 text-muted">{u.isGlobalAdmin ? 'Yes' : 'No'}</td>
-            <td class="py-4 px-4 text-muted">
-              {u.teams.length === 0 ? '—' : u.teams.map((t) => t.name).join(', ')}
-            </td>
-            <td class="py-4 px-4 text-muted">{u.lastLoginAt ? formatDateTime(u.lastLoginAt) : 'Never'}</td>
-            <td class="py-4 px-4">
-              <div class="flex items-center justify-end gap-2">
-                {#if !(u.id === myId && u.isGlobalAdmin)}
-                  <form method="POST" action="?/toggleGlobalAdmin" use:enhance>
-                    <input type="hidden" name="userId" value={u.id} />
-                    <input type="hidden" name="isGlobalAdmin" value={(!u.isGlobalAdmin).toString()} />
-                    <button type="submit" class="pill-btn pill-btn-ghost text-xs">
-                      {u.isGlobalAdmin ? 'Remove global admin' : 'Make global admin'}
+            <td class="py-2.5 max-md:hidden {user.isGlobalAdmin ? 'font-medium text-fg' : ''}">{accessLabel(user)}</td>
+            <td class="truncate py-2.5 max-lg:hidden">{user.teams.map((team) => team.name).join(', ') || 'None'}</td>
+            <td class="py-2.5 text-right max-md:hidden">{user.lastLoginAt ? longAge(user.lastLoginAt, data.now) : 'Never'}</td>
+            <td class="w-12 py-2.5">
+              <div class="flex justify-end">
+                <RowMenu label="Actions for {nameOf(user)}">
+                  {#if !(user.id === myId && user.isGlobalAdmin)}
+                    <form method="POST" action="?/toggleGlobalAdmin" use:enhance={inPlace}>
+                      <input type="hidden" name="userId" value={user.id} />
+                      <input type="hidden" name="isGlobalAdmin" value={(!user.isGlobalAdmin).toString()} />
+                      <button type="submit" class="menu-item">
+                        <Icon name="shield-check" size={15} />
+                        {user.isGlobalAdmin ? 'Remove global admin' : 'Make global admin'}
+                      </button>
+                    </form>
+                  {/if}
+                  {#if user.id === myId}
+                    <a href="/change-password" class="menu-item"><Icon name="key-round" size={15} /> Change password</a>
+                  {:else}
+                    <button type="button" class="menu-item" onclick={() => show('reset', user.id)}>
+                      <Icon name="key-round" size={15} /> Reset password
                     </button>
-                  </form>
-                {/if}
-                {#if u.id === myId}
-                  <!-- The API refuses a self-reset (backlog #24): use change-password. -->
-                  <a href="/change-password" class="pill-btn pill-btn-ghost text-xs">Change password</a>
-                {:else if confirmingResetId === u.id}
-                  <div class="flex flex-col items-end gap-1">
-                    <span class="text-xs text-danger-text">
-                      Signs <span class="font-semibold">{u.email}</span> out everywhere and sets a new temporary password.
-                    </span>
-                    <form method="POST" action="?/resetPassword" use:enhance={enhanceReset} class="flex items-center gap-2">
-                      <input type="hidden" name="userId" value={u.id} />
-                      <button type="submit" class="pill-btn bg-red-600 text-white hover:bg-red-700 text-xs">
-                        Confirm reset
-                      </button>
-                      <button type="button" class="pill-btn pill-btn-ghost text-xs" onclick={() => (confirmingResetId = null)}>
-                        Cancel
-                      </button>
-                    </form>
-                  </div>
-                {:else}
-                  <button type="button" class="pill-btn pill-btn-ghost text-xs" onclick={() => (confirmingResetId = u.id)}>
-                    Reset password
-                  </button>
-                {/if}
-                {#if u.id === myId}
-                  <!-- No self-delete: the server refuses it (backlog #37). -->
-                {:else if confirmingDeleteId === u.id}
-                  <div class="flex flex-col items-end gap-1">
-                    <span class="text-xs text-danger-text">
-                      Type <span class="font-mono font-semibold">{u.email}</span> to confirm
-                    </span>
-                    <form method="POST" action="?/delete" use:enhance={enhanceDelete} class="flex items-center gap-2">
-                      <input type="hidden" name="userId" value={u.id} />
-                      <input
-                        name="confirmEmail"
-                        type="text"
-                        autocomplete="off"
-                        bind:value={confirmEmail}
-                        aria-label="Type the email to confirm"
-                        class="border border-subtle rounded-lg px-2 py-1 text-xs"
-                      />
-                      <button
-                        type="submit"
-                        disabled={confirmEmail !== u.email}
-                        class="pill-btn bg-red-600 text-white hover:bg-red-700 disabled:opacity-40 disabled:cursor-not-allowed text-xs"
-                      >
-                        Confirm delete
-                      </button>
-                      <button type="button" class="pill-btn pill-btn-ghost text-xs" onclick={cancelDelete}>
-                        Cancel
-                      </button>
-                    </form>
-                  </div>
-                {:else}
-                  <button
-                    type="button"
-                    class="pill-btn pill-btn-ghost text-xs text-danger-text"
-                    onclick={() => startDelete(u.id)}
-                  >Delete</button>
-                {/if}
+                    <button type="button" class="menu-item text-danger-text" onclick={() => show('delete', user.id)}>
+                      <Icon name="trash-2" size={15} /> Delete user
+                    </button>
+                  {/if}
+                </RowMenu>
               </div>
             </td>
           </tr>
         {/each}
       </tbody>
     </table>
-  </div>
+  </section>
+{/if}
+
+{#if shown?.temporaryPassword}
+  <TokenReveal
+    title={passwordOwner ? `Temporary password for ${passwordOwner}` : 'Temporary password'}
+    warning={shown.warning ?? ''}
+    token={shown.temporaryPassword}
+    onclose={closeReveal}
+  />
+{:else if creating}
+  <Modal title="New user" text="You get a temporary password to give them." onclose={() => goto('/admin/users')}>
+    <form method="POST" action="?/create" use:enhance={inPlace} class="flex flex-col gap-4">
+      {#if shown?.error}<Alert message={shown.error} />{/if}
+      <Field id="email" label="Email">
+        {#snippet children(control)}<input {...control} name="email" type="email" required autocomplete="off" class="field" />{/snippet}
+      </Field>
+      <Field id="displayName" label="Name" optional>
+        {#snippet children(control)}<input {...control} name="displayName" type="text" autocomplete="off" class="field" />{/snippet}
+      </Field>
+      <Field id="isGlobalAdmin" label="Global admin" help="Sees every project, and manages teams and users." layout="row" width="">
+        {#snippet children(control)}<input {...control} name="isGlobalAdmin" type="checkbox" role="switch" class="switch block" />{/snippet}
+      </Field>
+      <div class="flex justify-end gap-2">
+        <a href="/admin/users" class="pill-btn pill-btn-ghost">Cancel</a>
+        <button type="submit" class="pill-btn pill-btn-primary">Create user</button>
+      </div>
+    </form>
+  </Modal>
+{:else if target && dialog?.kind === 'reset'}
+  <ConfirmDialog
+    title="Reset the password of {nameOf(target)}?"
+    text="Signs {target.email} out everywhere and sets a new temporary password."
+    confirm="Reset password"
+    action="?/resetPassword"
+    fields={{ userId: target.id }}
+    error={shown?.error}
+    onclose={() => (dialog = null)}
+  />
+{:else if target && dialog?.kind === 'delete'}
+  <ConfirmDialog
+    title="Delete {nameOf(target)}?"
+    text="They can no longer sign in. This cannot be undone."
+    confirm="Delete user"
+    action="?/delete"
+    fields={{ userId: target.id }}
+    typed={{ name: 'confirmEmail', value: target.email }}
+    error={shown?.error}
+    onclose={() => (dialog = null)}
+  />
 {/if}

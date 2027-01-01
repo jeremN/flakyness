@@ -256,6 +256,9 @@ adminRouter.get('/projects', async (c) => {
       activeFlakyTests: sql<number>`coalesce((
         select count(*)::int from flaky_tests where flaky_tests.project_id = projects.id and flaky_tests.status = 'active'
       ), 0)`,
+      lastRunAt: sql<Date | null>`(
+        select max(test_runs.created_at) from test_runs where test_runs.project_id = projects.id
+      )`.mapWith(testRuns.createdAt),
     })
     .from(projects)
     .orderBy(desc(projects.createdAt));
@@ -297,6 +300,7 @@ adminRouter.get('/projects', async (c) => {
       totalRuns: p.totalRuns,
       totalTests: p.totalTests,
       activeFlakyTests: p.activeFlakyTests,
+      lastRunAt: p.lastRunAt,
     },
   }));
 

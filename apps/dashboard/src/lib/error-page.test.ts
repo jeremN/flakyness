@@ -1,21 +1,20 @@
 import { describe, it, expect } from 'vitest';
-import { errorTitle, errorIcon } from './error-page';
+import { errorIcon, errorText, errorTitle } from './error-page';
 
-describe('errorTitle', () => {
-  it('maps the known statuses', () => {
-    expect(errorTitle(404)).toBe('Page Not Found');
-    expect(errorTitle(403)).toBe('Access Denied');
-    expect(errorTitle(500)).toBe('Server Error');
+describe('error page', () => {
+  it.each([
+    [404, 'This page does not exist', 'search-x'],
+    [403, 'You cannot open this page', 'lock'],
+    [500, 'The server had a problem', 'circle-alert'],
+    [418, 'Something went wrong', 'circle-alert'],
+  ])('%i: %s', (status, title, icon) => {
+    expect(errorTitle(status)).toBe(title);
+    expect(errorIcon(status)).toBe(icon);
   });
-  it('falls back for anything else', () =>
-    expect(errorTitle(418)).toBe('Something Went Wrong'));
-});
 
-describe('errorIcon', () => {
-  it('maps the known statuses', () => {
-    expect(errorIcon(404)).toBe('🔍');
-    expect(errorIcon(403)).toBe('🔒');
-    expect(errorIcon(500)).toBe('⚠️');
+  it('explains a 404, and repeats the message of the others', () => {
+    expect(errorText(404, 'Not found')).toBe('The link may be old, or the run was deleted.');
+    expect(errorText(502, 'Cannot reach the API')).toBe('Cannot reach the API');
+    expect(errorText(500, undefined)).toBe('Try again in a moment.');
   });
-  it('falls back for anything else', () => expect(errorIcon(418)).toBe('❌'));
 });

@@ -2,16 +2,24 @@
   import type { PageData } from './$types';
   import type { SubmitFunction } from '$app/forms';
   import { enhance } from '$app/forms';
-  import { membersOfTeam, usersAvailableForTeam } from '#lib/team-members.js';
+  import { goto } from '$app/navigation';
+  import { page } from '$app/state';
+  import Alert from '#lib/components/Alert.svelte';
+  import Avatar from '#lib/components/Avatar.svelte';
+  import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
+  import EmptyState from '#lib/components/EmptyState.svelte';
+  import Field from '#lib/components/Field.svelte';
+  import Icon from '#lib/components/Icon.svelte';
+  import Modal from '#lib/components/Modal.svelte';
+  import Notice from '#lib/components/Notice.svelte';
+  import { findUser, membersOfTeam, projectState, teamSummary, usersAvailableForTeam } from '#lib/team-members.js';
+  import { inPlace } from '#lib/in-place.js';
 
-  // Manual form-result type (Global Constraint 3, matching the rest of the
-  // admin console): every action here returns either `{ success: true }` (plus
-  // `orphanedProjects` for delete) or `toFail`'s `{ error }`. One shared shape
-  // covers all six actions — the page doesn't need to know which action ran to
-  // render `form.error` into the single alert region.
+  // Every action returns `{ success }` or `{ error }`, so one shape covers them all.
   interface TeamsFormResult {
     success?: boolean;
     error?: string;
+    createdTeamId?: string;
     orphanedProjects?: number;
   }
   interface Props {
@@ -20,259 +28,232 @@
   }
   let { data, form }: Props = $props();
 
-  const teams = $derived(data.teams);
-  const users = $derived(data.users);
+  // The address holds the open team (`?team=<id>`) and the creation dialog (`?new`).
+  const chosen = $derived(data.teams.find((team) => team.id === page.url.searchParams.get('team')));
+  const team = $derived(chosen ?? data.teams[0]);
+  const creating = $derived(page.url.searchParams.has('new'));
+  const members = $derived(team ? membersOfTeam(data.users, team.id) : []);
+  const available = $derived(team ? usersAvailableForTeam(data.users, team.id) : []);
+  const projects = $derived(team ? data.adminProjects.filter((project) => project.teamId === team.id) : []);
 
-  // null = no team's member panel is open. Only one at a time — keeps the
-  // page from turning into a wall of open panels when there are many teams.
-  let expandedTeamId = $state<string | null>(null);
-  let renamingTeamId = $state<string | null>(null);
-  let confirmingDeleteId = $state<string | null>(null);
-  let confirmName = $state('');
+  let dialog = $state<'rename' | 'delete' | null>(null);
+  // An error stays in `form` after its dialog is closed.
+  let closed = $state.raw<TeamsFormResult | null>(null);
+  const error = $derived(form === closed ? undefined : form?.error);
 
-  function toggleExpand(teamId: string) {
-    expandedTeamId = expandedTeamId === teamId ? null : teamId;
-    confirmingDeleteId = null;
+  let person = $state('');
+  const found = $derived(findUser(available, person));
+
+  function show(name: 'rename' | 'delete') {
+    closed = form;
+    dialog = name;
   }
-  function startRename(teamId: string) {
-    renamingTeamId = teamId;
-  }
-  function cancelRename() {
-    renamingTeamId = null;
-  }
-  function startDelete(teamId: string) {
-    confirmingDeleteId = teamId;
-    confirmName = '';
-  }
-  function cancelDelete() {
-    confirmingDeleteId = null;
-    confirmName = '';
+  function hide() {
+    closed = form;
+    dialog = null;
   }
 
-  // Close the inline rename editor only when the submit actually succeeded —
-  // an invalid/rejected rename should leave the field open with its value.
-  const enhanceRename: SubmitFunction = () => async ({ result, update }) => {
-    await update();
-    if (result.type === 'success') renamingTeamId = null;
+  const submitCreate: SubmitFunction = () => async ({ result, update }) => {
+    await update({ reset: false, navigate: false });
+    if (result.type === 'success') await goto(`/admin/teams?team=${result.data?.createdTeamId}`, { replace: true });
+  };
+  const submitRename: SubmitFunction = () => async ({ result, update }) => {
+    await update({ reset: false, navigate: false });
+    if (result.type === 'success') hide();
+  };
+  const submitMember: SubmitFunction = () => async ({ result, update }) => {
+    await update({ reset: false, navigate: false });
+    if (result.type === 'success') person = '';
   };
 
-  // Same idea for delete: a mismatch or API error keeps the confirm form open;
-  // a real delete removes the row entirely, so there's nothing left to confirm.
-  const enhanceDelete: SubmitFunction = () => async ({ result, update }) => {
-    await update();
-    if (result.type === 'success') {
-      confirmingDeleteId = null;
-      confirmName = '';
-    }
-  };
+  const orphaned = $derived(form?.orphanedProjects);
 </script>
 
 <svelte:head>
-  <title>Teams · Admin | Flackyness</title>
+  <title>Teams · Administration | Flackyness</title>
 </svelte:head>
 
-<div class="mb-8">
-  <a href="/admin" class="text-sm text-link hover:underline">&larr; Back to admin</a>
-  <h1 class="text-2xl font-bold text-fg mt-2">Teams</h1>
-  <p class="text-muted">Manage teams, their membership, and project ownership.</p>
-</div>
+<h1 class="sr-only">Teams</h1>
 
-{#if form?.error}
-  <div role="alert" class="rounded-lg border border-edge bg-danger-soft px-4 py-3 text-sm text-danger-text mb-6 max-w-2xl">
-    {form.error}
-  </div>
-{/if}
+{#if error && !dialog && !creating}<Alert message={error} class="mb-4" />{/if}
 
-{#if form?.success && form.orphanedProjects !== undefined}
-  <div class="rounded-lg border border-edge bg-success-soft px-4 py-3 text-sm text-success-text mb-6 max-w-2xl">
-    Team deleted. {form.orphanedProjects}
-    {form.orphanedProjects === 1 ? 'project' : 'projects'} became unassigned.
-  </div>
-{/if}
-
-<!-- Create team -->
-<section class="card p-6 max-w-lg mb-8">
-  <h2 class="text-lg font-semibold text-fg mb-4">Create team</h2>
-  <form method="POST" action="?/create" use:enhance class="flex items-end gap-3">
-    <div class="flex-1">
-      <label for="name" class="block text-sm font-medium text-fg mb-1">Team name</label>
-      <input
-        id="name"
-        name="name"
-        type="text"
-        required
-        class="w-full border border-subtle rounded-lg px-3 py-2 text-sm"
-      />
-    </div>
-    <button type="submit" class="pill-btn pill-btn-primary">Create</button>
-  </form>
-</section>
-
-{#if teams.length === 0}
-  <div class="card p-12 text-center">
-    <h3 class="text-lg font-semibold text-fg mb-2">No teams yet</h3>
-    <p class="text-muted">Create a team above to start assigning projects and members.</p>
-  </div>
+{#if !team}
+  <EmptyState icon="users" title="No teams yet" text="A team decides who can open a project. Create one, then add people and projects to it." />
 {:else}
-  <div class="card overflow-x-auto">
-    <table class="w-full">
-      <thead>
-        <tr class="text-left text-xs text-muted uppercase tracking-wider border-b border-subtle-light bg-subtle">
-          <th class="py-4 px-4 font-medium">Team</th>
-          <th class="py-4 px-4 font-medium">Members</th>
-          <th class="py-4 px-4 font-medium">Projects</th>
-          <th class="py-4 px-4 font-medium"></th>
-        </tr>
-      </thead>
-      <tbody class="divide-y divide-hair">
-        {#each teams as team (team.id)}
-          <tr class="hover:bg-subtle transition-colors">
-            <td class="py-4 px-4 font-medium text-fg">
-              {#if renamingTeamId === team.id}
-                <form method="POST" action="?/rename" use:enhance={enhanceRename} class="flex items-center gap-2">
-                  <input type="hidden" name="teamId" value={team.id} />
-                  <input
-                    name="name"
-                    type="text"
-                    value={team.name}
-                    aria-label="Team name"
-                    class="border border-subtle rounded-lg px-2 py-1 text-sm"
-                  />
-                  <button type="submit" class="pill-btn pill-btn-primary text-xs">Save</button>
-                  <button type="button" class="pill-btn pill-btn-ghost text-xs" onclick={cancelRename}>Cancel</button>
-                </form>
-              {:else}
-                <div class="flex items-center gap-2">
-                  <span>{team.name}</span>
-                  <button
-                    type="button"
-                    class="text-xs text-link hover:underline"
-                    onclick={() => startRename(team.id)}
-                  >Rename</button>
-                </div>
-              {/if}
-            </td>
-            <td class="py-4 px-4 text-muted">{team.memberCount}</td>
-            <td class="py-4 px-4 text-muted">{team.projectCount}</td>
-            <td class="py-4 px-4 text-right">
-              <button type="button" class="pill-btn pill-btn-ghost text-xs" onclick={() => toggleExpand(team.id)}>
-                {expandedTeamId === team.id ? 'Hide members' : 'Manage members'}
-              </button>
-            </td>
-          </tr>
-          {#if expandedTeamId === team.id}
-            {@const members = membersOfTeam(users, team.id)}
-            {@const available = usersAvailableForTeam(users, team.id)}
-            <tr>
-              <td colspan="4" class="bg-subtle px-4 py-4">
-                <div class="flex flex-col gap-4 max-w-2xl">
-                  <div>
-                    <h3 class="text-sm font-semibold text-fg mb-2">Members</h3>
-                    {#if members.length === 0}
-                      <p class="text-sm text-muted">No members yet.</p>
-                    {:else}
-                      <ul class="flex flex-col gap-1">
-                        {#each members as member (member.userId)}
-                          <li class="flex items-center gap-3 text-sm py-1">
-                            <span class="flex-1 truncate">{member.displayName ?? member.email}</span>
-                            <form method="POST" action="?/setRole" use:enhance>
-                              <input type="hidden" name="teamId" value={team.id} />
-                              <input type="hidden" name="userId" value={member.userId} />
-                              <select
-                                name="role"
-                                aria-label="Role for {member.displayName ?? member.email}"
-                                class="border border-subtle rounded-lg px-2 py-1 text-xs"
-                                onchange={(e) => (e.currentTarget as HTMLSelectElement).form?.requestSubmit()}
-                              >
-                                <option value="member" selected={member.role === 'member'}>Member</option>
-                                <option value="team_admin" selected={member.role === 'team_admin'}>Team admin</option>
-                              </select>
-                            </form>
-                            <form method="POST" action="?/removeMember" use:enhance>
-                              <input type="hidden" name="teamId" value={team.id} />
-                              <input type="hidden" name="userId" value={member.userId} />
-                              <button type="submit" class="pill-btn pill-btn-ghost text-xs text-danger-text">Remove</button>
-                            </form>
-                          </li>
-                        {/each}
-                      </ul>
-                    {/if}
-                  </div>
-
-                  {#if available.length > 0}
-                    <form method="POST" action="?/addMember" use:enhance class="flex items-end gap-2">
-                      <input type="hidden" name="teamId" value={team.id} />
-                      <div>
-                        <label for="userId-{team.id}" class="block text-xs font-medium text-fg mb-1">
-                          Add member
-                        </label>
-                        <select
-                          id="userId-{team.id}"
-                          name="userId"
-                          class="border border-subtle rounded-lg px-2 py-1 text-sm"
-                        >
-                          {#each available as user (user.id)}
-                            <option value={user.id}>{user.displayName ?? user.email}</option>
-                          {/each}
-                        </select>
-                      </div>
-                      <div>
-                        <label for="role-{team.id}" class="block text-xs font-medium text-fg mb-1">Role</label>
-                        <select id="role-{team.id}" name="role" class="border border-subtle rounded-lg px-2 py-1 text-sm">
-                          <option value="member">Member</option>
-                          <option value="team_admin">Team admin</option>
-                        </select>
-                      </div>
-                      <button type="submit" class="pill-btn pill-btn-ghost text-xs">Add</button>
-                    </form>
-                  {:else if users.length === 0}
-                    <p class="text-xs text-muted">No users exist yet.</p>
-                  {:else}
-                    <p class="text-xs text-muted">Every user is already a member of this team.</p>
-                  {/if}
-
-                  <div class="border-t border-subtle-light pt-4">
-                    {#if confirmingDeleteId === team.id}
-                      <form method="POST" action="?/delete" use:enhance={enhanceDelete} class="flex flex-col gap-2 max-w-sm">
-                        <input type="hidden" name="teamId" value={team.id} />
-                        <p class="text-sm text-danger-text">
-                          Its {team.projectCount} projects will become unassigned, not deleted.
-                        </p>
-                        <label for="confirmName-{team.id}" class="text-sm text-fg">
-                          Type <span class="font-mono font-semibold">{team.name}</span> to confirm:
-                        </label>
-                        <input
-                          id="confirmName-{team.id}"
-                          name="confirmName"
-                          type="text"
-                          autocomplete="off"
-                          bind:value={confirmName}
-                          aria-label="Type the team name to confirm"
-                          class="border border-subtle rounded-lg px-2 py-1 text-sm"
-                        />
-                        <div class="flex gap-2">
-                          <button
-                            type="submit"
-                            disabled={confirmName !== team.name}
-                            class="pill-btn bg-red-600 text-white hover:bg-red-700 disabled:opacity-40 disabled:cursor-not-allowed text-xs self-start"
-                          >Delete permanently</button>
-                          <button type="button" class="pill-btn pill-btn-ghost text-xs" onclick={cancelDelete}>Cancel</button>
-                        </div>
-                      </form>
-                    {:else}
-                      <button
-                        type="button"
-                        class="pill-btn pill-btn-ghost text-xs text-danger-text"
-                        onclick={() => startDelete(team.id)}
-                      >Delete team</button>
-                    {/if}
-                  </div>
-                </div>
-              </td>
-            </tr>
-          {/if}
+  <div class="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-2">
+    <!-- On a phone, an open team comes first. -->
+    <section class="card p-2 pt-4 md:p-2.5 md:pt-4 {chosen ? 'max-lg:order-last' : ''}" aria-labelledby="teams">
+      <h2 id="teams" class="px-2.5 pb-2 text-[15px] font-medium">Teams</h2>
+      <ul class="flex flex-col gap-0.5">
+        {#each data.teams as item (item.id)}
+          {@const current = item.id === team.id}
+          <li>
+            <a
+              href="/admin/teams?team={item.id}"
+              data-sveltekit-reset="false"
+              aria-current={current ? 'true' : undefined}
+              class="icon-host flex items-center gap-3.5 rounded-lg px-2.5 py-2.5 hover:bg-subtle {current ? 'lg:bg-subtle' : ''}"
+            >
+              <span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-subtle text-fg-muted"><Icon name="users" /></span>
+              <span class="min-w-0 flex-1">
+                <span class="block truncate text-sm font-medium">{item.name}</span>
+                <span class="block truncate text-[13px] text-fg-muted">{teamSummary(item)}</span>
+              </span>
+              <Icon name="chevron-right" size={15} class="text-fg-subtle" />
+            </a>
+          </li>
         {/each}
-      </tbody>
-    </table>
+      </ul>
+    </section>
+
+    <div class="flex min-w-0 flex-col gap-4">
+      <section class="card p-4 md:p-5" aria-labelledby="team">
+        <div class="mb-3 flex items-center justify-between gap-3">
+          <h2 id="team" class="min-w-0 truncate text-[15px] font-medium">{team.name}</h2>
+          <button type="button" class="pill-btn pill-btn-ghost" onclick={() => show('rename')}>
+            <Icon name="pencil" size={15} /> Rename
+          </button>
+        </div>
+        {#if members.length}
+          <ul aria-label="Members">
+            {#each members as member (member.userId)}
+              {@const name = member.displayName ?? member.email}
+              <li class="flex items-center gap-3 py-2">
+                <Avatar {name} />
+                <span class="min-w-0 flex-1">
+                  <span class="block truncate text-[13px] font-medium">{name}</span>
+                  {#if member.displayName}<span class="block truncate text-xs text-fg-muted">{member.email}</span>{/if}
+                </span>
+                <form method="POST" action="?/setRole" use:enhance={inPlace}>
+                  <input type="hidden" name="teamId" value={team.id} />
+                  <input type="hidden" name="userId" value={member.userId} />
+                  <select name="role" aria-label="Role of {name}" class="field font-medium" onchange={(event) => event.currentTarget.form?.requestSubmit()}>
+                    <option value="member" selected={member.role === 'member'}>Member</option>
+                    <option value="team_admin" selected={member.role === 'team_admin'}>Team admin</option>
+                  </select>
+                </form>
+                <form method="POST" action="?/removeMember" use:enhance={inPlace}>
+                  <input type="hidden" name="teamId" value={team.id} />
+                  <input type="hidden" name="userId" value={member.userId} />
+                  <button
+                    type="submit"
+                    aria-label="Remove {name} from {team.name}"
+                    class="flex size-7 cursor-pointer items-center justify-center rounded-lg text-fg-muted hover:bg-active hover:text-fg max-md:size-11"
+                  >
+                    <Icon name="x" />
+                  </button>
+                </form>
+              </li>
+            {/each}
+          </ul>
+        {:else}
+          <p class="py-2 text-[13px] text-fg-muted">No member yet.</p>
+        {/if}
+
+        {#if available.length}
+          <form method="POST" action="?/addMember" use:enhance={submitMember} class="mt-2 flex gap-2">
+            <input type="hidden" name="teamId" value={team.id} />
+            <input type="hidden" name="userId" value={found?.id ?? ''} />
+            <input type="hidden" name="role" value="member" />
+            <input
+              type="text"
+              list="available-users"
+              autocomplete="off"
+              required
+              aria-label="Add someone by name or email"
+              placeholder="Add someone by name or email"
+              bind:value={person}
+              class="field min-w-0 flex-1"
+            />
+            <datalist id="available-users">
+              {#each available as user (user.id)}
+                <option value={user.email}>{user.displayName ?? user.email}</option>
+              {/each}
+            </datalist>
+            <button type="submit" class="pill-btn pill-btn-ghost">Add</button>
+          </form>
+        {:else}
+          <p class="mt-2 text-xs text-fg-muted">{data.users.length ? 'Every user is already in this team.' : 'No users exist yet.'}</p>
+        {/if}
+      </section>
+
+      <section class="card p-4 md:p-5" aria-labelledby="team-projects">
+        <h2 id="team-projects" class="mb-1 text-[15px] font-medium">Projects</h2>
+        {#if projects.length}
+          <ul>
+            {#each projects as project (project.id)}
+              <li>
+                <a href="/admin/{project.id}" class="icon-host -mx-2 flex items-center gap-2.5 rounded-lg px-2 py-2.5 text-[13px] hover:bg-subtle">
+                  <Icon name="folder" class="text-fg-muted" />
+                  <span class="min-w-0 flex-1 truncate font-medium">{project.name}</span>
+                  <span class="text-fg-muted">{projectState(project)}</span>
+                </a>
+              </li>
+            {/each}
+          </ul>
+        {:else}
+          <p class="py-1 text-[13px] text-fg-muted">No project yet. Choose this team in the settings of a project.</p>
+        {/if}
+      </section>
+
+      <section class="card flex flex-wrap items-center justify-between gap-3 p-4 md:px-5" aria-labelledby="team-delete">
+        <div>
+          <h2 id="team-delete" class="text-[13px] font-medium">Delete this team</h2>
+          <p class="text-xs text-fg-muted">
+            {projects.length === 0
+              ? 'It has no project.'
+              : projects.length === 1
+                ? 'Its project becomes unassigned. It is not deleted.'
+                : `Its ${projects.length} projects become unassigned. They are not deleted.`}
+          </p>
+        </div>
+        <button type="button" class="pill-btn pill-btn-ghost text-danger-text" onclick={() => show('delete')}>Delete team</button>
+      </section>
+    </div>
   </div>
 {/if}
+
+{#if creating}
+  <Modal title="New team" text="You add people and projects to it right after." onclose={() => goto('/admin/teams')}>
+    <form method="POST" action="?/create" use:enhance={submitCreate} class="flex flex-col gap-4">
+      {#if error}<Alert message={error} />{/if}
+      <Field id="name" label="Name">
+        {#snippet children(control)}<input {...control} name="name" type="text" required autocomplete="off" class="field" />{/snippet}
+      </Field>
+      <div class="flex justify-end gap-2">
+        <a href="/admin/teams" class="pill-btn pill-btn-ghost">Cancel</a>
+        <button type="submit" class="pill-btn pill-btn-primary">Create team</button>
+      </div>
+    </form>
+  </Modal>
+{:else if team && dialog === 'rename'}
+  <Modal title="Rename {team.name}" onclose={hide}>
+    <form method="POST" action="?/rename" use:enhance={submitRename} class="flex flex-col gap-4">
+      {#if error}<Alert message={error} />{/if}
+      <input type="hidden" name="teamId" value={team.id} />
+      <Field id="rename" label="Name">
+        {#snippet children(control)}<input {...control} name="name" type="text" required autocomplete="off" value={team.name} class="field" />{/snippet}
+      </Field>
+      <div class="flex justify-end gap-2">
+        <button type="button" class="pill-btn pill-btn-ghost" onclick={hide}>Cancel</button>
+        <button type="submit" class="pill-btn pill-btn-primary">Rename</button>
+      </div>
+    </form>
+  </Modal>
+{:else if team && dialog === 'delete'}
+  <ConfirmDialog
+    title="Delete {team.name}?"
+    text="Its members lose access to its projects. The projects become unassigned, they are not deleted."
+    confirm="Delete team"
+    action="?/delete"
+    fields={{ teamId: team.id }}
+    typed={{ name: 'confirmName', value: team.name }}
+    {error}
+    onclose={hide}
+  />
+{/if}
+
+<Notice
+  of={form}
+  message={orphaned === undefined ? null : `Team deleted. ${orphaned === 1 ? '1 project is' : `${orphaned} projects are`} now unassigned.`}
+/>

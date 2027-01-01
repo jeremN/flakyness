@@ -814,3 +814,30 @@ describeWithDb('Reports API Integration Tests', () => {
     });
   });
 });
+
+describeWithDb('POST /api/v1/reports — text Postgres refuses to store', () => {
+  // Each of these used to fail the whole upload with a 500.
+  const withOutput = (text: string) => {
+    const result = {
+      workerIndex: 0, status: 'failed', duration: 1, retry: 0,
+      startTime: '2026-07-15T10:00:00.000Z', stdout: [{ text }],
+    };
+    return JSON.stringify({
+      config: {},
+      suites: [{ title: 'a', file: 'a', specs: [{ title: 't', ok: false, tests: [{ results: [result] }] }] }],
+    });
+  };
+
+  it.each([
+    ['a NUL in the test output', withOutput('a\0b')],
+    ['an emoji cut in half by the 10,000-character limit', withOutput(`${'a'.repeat(9999)}😀`)],
+    ['a NUL reference in JUnit', '<testsuite><testcase name="a&#0;b"/></testsuite>'],
+  ])('accepts %s', async (_label, body) => {
+    const res = await app.request('/api/v1/reports?branch=main&commit=storable1&wait=true', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${testProjectToken}` },
+      body,
+    });
+    expect(res.status).toBe(201);
+  });
+});

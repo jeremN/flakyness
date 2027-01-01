@@ -468,16 +468,15 @@ describe('JUnit Parser', () => {
       expect(parsed.results[0].errorMessage).toBe('plain text no attrs');
     });
 
-    it('returns empty (null errorMessage) for a numeric-only failure text node', () => {
-      // fast-xml-parser auto-parses bare numeric tag text into a JS number,
-      // so a <failure> with only digits as its text is neither a string nor
-      // a plain object — it must fall through to the empty-string branch.
+    it('keeps a numeric-only failure text node as text', () => {
+      // fast-xml-parser turns bare numeric tag text into a JS number unless
+      // `parseTagValue` is off, and the message was then lost.
       const xml =
         '<testsuites><testsuite name="s"><testcase classname="c" name="t" time="0.01"><failure>42</failure></testcase></testsuite></testsuites>';
 
       const parsed = parseJUnitReport(xml);
 
-      expect(parsed.results[0].errorMessage).toBeNull();
+      expect(parsed.results[0].errorMessage).toBe('42');
     });
 
     it('returns null errorMessage for a failure object with neither @_message nor #text', () => {
@@ -528,17 +527,13 @@ describe('JUnit Parser', () => {
       expect(parsed.results[0].errorMessage).toBe('first: one\nsecond: two');
     });
 
-    it('ignores a numeric-only #text when @_message is present (fast-xml-parser auto-numbers digit-only text)', () => {
-      // fast-xml-parser parses bare-digit tag text into a JS number, so
-      // `obj['#text']` is `42` (not `'42'`) here. The `typeof … === 'string'`
-      // guard on #text must reject that, leaving `text` empty — otherwise
-      // the "both present" branch would wrongly fire and append ": 42".
+    it('keeps a numeric-only #text next to @_message', () => {
       const xml =
         '<testsuites><testsuite name="s"><testcase classname="c" name="t" time="0.01"><failure message="m">42</failure></testcase></testsuite></testsuites>';
 
       const parsed = parseJUnitReport(xml);
 
-      expect(parsed.results[0].errorMessage).toBe('m');
+      expect(parsed.results[0].errorMessage).toBe('m: 42');
     });
   });
 
@@ -640,5 +635,12 @@ describe('JUnit Parser', () => {
       expect(parsed.startedAt?.toISOString()).toBe('2026-07-01T00:00:00.000Z');
       expect(parsed.finishedAt?.toISOString()).toBe('2026-07-01T00:00:06.000Z');
     });
+  });
+});
+
+describe('parseJUnitReport — text found by property tests', () => {
+  it('decodes entities in the file attribute, from the testcase or its suite', () => {
+    const xml = '<testsuite file="b&amp;c.ts"><testcase name="t" file="a&quot;.ts"/><testcase name="u"/></testsuite>';
+    expect(parseJUnitReport(xml).results.map((r) => r.testFile)).toEqual(['a".ts', 'b&c.ts']);
   });
 });

@@ -183,7 +183,8 @@ function buildResult({ raw, suiteFile }: FlatTestCase): ParsedTestResult {
       : undefined;
   const name = decodeXmlEntities(raw['@_name'] as string);
   const testName = classname ? `${classname} › ${name}` : name;
-  const testFile = (raw['@_file'] as string | undefined) || suiteFile || classname || '';
+  const rawFile = (raw['@_file'] as string | undefined) || suiteFile;
+  const testFile = rawFile ? decodeXmlEntities(rawFile) : classname || '';
 
   const durationMs = parseTimeMs(raw['@_time']) ?? 0;
 
@@ -257,7 +258,7 @@ const ParsedReportSchema = z.object({
 
 /** Parse a raw XML document (well-formedness already validated) into a ParsedReport. */
 function parseValidatedXml(xml: string): ParsedReport {
-  const parser = new XMLParser({ ignoreAttributes: false, processEntities: false });
+  const parser = new XMLParser({ ignoreAttributes: false, processEntities: false, parseTagValue: false });
   const doc = parser.parse(xml) as Record<string, unknown>;
 
   const isTestsuitesRoot = doc.testsuites !== undefined;

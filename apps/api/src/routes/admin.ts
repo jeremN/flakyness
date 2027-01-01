@@ -2,13 +2,14 @@ import { Hono, Context } from 'hono';
 import { z } from 'zod';
 import { zValidator } from '@hono/zod-validator';
 import { validationHook } from '../middleware/validation';
-import { eq, and, lt, inArray, sql, desc } from 'drizzle-orm';
+import { eq, and, sql, desc } from 'drizzle-orm';
 import { db, projects, testRuns, testResults, flakyTests, quarantineRules, teams } from '../db';
 import { adminOrGlobalAdminAuth, hashToken, generateToken } from '../middleware/auth';
 import { adminRateLimit } from '../middleware/rate-limit';
 import { passwordChangeGate } from '../middleware/password-change';
 import { logger } from '../middleware/logger';
 import { resolveProjectConfig } from '../services/flakiness';
+import { deleteStaleRuns, retentionCutoff, staleRunsFilter } from '../services/retention';
 import { globToRegExp } from '../services/rules';
 import { VERSION } from '../version';
 import { getAccess, loadScopedProject, uuidSchema } from '../middleware/access';
@@ -577,12 +578,6 @@ adminRouter.patch(
   }
 );
 
-// Postgres bind-param limit forces chunking multi-row deletes; matches the
-// chunking style in services/flakiness.ts (BATCH_SIZE there is 1000 for
-// multi-column upserts — this route only binds one id per row, so it can
-// afford a larger batch).
-const PRUNE_BATCH_SIZE = 5000;
-
 /**
  * POST /api/v1/admin/projects/:id/prune
  *
@@ -631,20 +626,19 @@ adminRouter.post('/projects/:id/prune', async (c) => {
     );
   }
 
-  const cutoff = new Date();
-  cutoff.setDate(cutoff.getDate() - project.retentionDays);
-  const staleRunsFilter = and(eq(testRuns.projectId, projectId), lt(testRuns.createdAt, cutoff));
+  const cutoff = retentionCutoff(project.retentionDays);
+  const staleRuns = staleRunsFilter(projectId, cutoff);
 
   const [{ count: runsCount } = { count: 0 }] = await db
     .select({ count: sql<number>`count(*)::int` })
     .from(testRuns)
-    .where(staleRunsFilter);
+    .where(staleRuns);
 
   const [{ count: resultsCount } = { count: 0 }] = await db
     .select({ count: sql<number>`count(*)::int` })
     .from(testResults)
     .innerJoin(testRuns, eq(testResults.testRunId, testRuns.id))
-    .where(staleRunsFilter);
+    .where(staleRuns);
 
   const confirmed = c.req.query('confirm') === 'true';
 
@@ -664,24 +658,7 @@ adminRouter.post('/projects/:id/prune', async (c) => {
     });
   }
 
-  // Delete test_runs only, in batches — test_results cascade via the FK
-  // (onDelete: 'cascade'); never hand-delete them. Re-select each iteration
-  // (rather than loading every stale id up front) so a first prune of a
-  // year-old database doesn't hold one enormous row set in memory or one
-  // giant lock.
-  let runsDeleted = 0;
-  for (;;) {
-    const batch = await db
-      .select({ id: testRuns.id })
-      .from(testRuns)
-      .where(staleRunsFilter)
-      .limit(PRUNE_BATCH_SIZE);
-
-    if (batch.length === 0) break;
-
-    await db.delete(testRuns).where(inArray(testRuns.id, batch.map((r) => r.id)));
-    runsDeleted += batch.length;
-  }
+  const runsDeleted = await deleteStaleRuns(projectId, cutoff);
 
   logger.warn('Project data pruned', {
     projectId,

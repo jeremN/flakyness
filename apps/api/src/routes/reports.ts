@@ -10,6 +10,7 @@ import { db, testRuns, testResults, Project } from '../db';
 import { updateFlakyTests, resolveProjectConfig } from '../services/flakiness';
 import { reconcileQuarantine, type QuarantineTransition } from '../services/quarantine';
 import { deliverNotification, type FlakyTransitionEvent, type QuarantineEvent } from '../services/notifications';
+import { autoPrune, isAutoPruneEnabled } from '../services/retention';
 import { logger } from '../middleware/logger';
 import { reportsIngestedTotal, reportParseFailuresTotal } from '../metrics';
 
@@ -220,6 +221,22 @@ reports.post(
           error: { name: err instanceof Error ? err.name : 'Error', message },
         });
       });
+
+    // Opt-in retention (AUTO_PRUNE). After both reconciles, so they read the
+    // full history, and never awaited: not even `?wait=true` waits for a
+    // delete. A failure is logged and the next ingest tries again.
+    if (isAutoPruneEnabled()) {
+      const prune = () => autoPrune(project.id);
+      quarantinePromise.then(prune, prune).catch((err) => {
+        logger.error('Automatic prune failed', {
+          projectId: project.id,
+          error: {
+            name: err instanceof Error ? err.name : 'Error',
+            message: err instanceof Error ? err.message : 'Unknown error',
+          },
+        });
+      });
+    }
 
     // Deliver a best-effort webhook notification off the same result, in
     // BOTH modes, always fire-and-forget: awaiting a network POST here (which

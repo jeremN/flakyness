@@ -1824,8 +1824,12 @@ route**: it is the product's memory of past and currently-muted flakiness
 (including `status: "ignored"` rows) and has no relationship to `test_runs`,
 so it survives pruning intact regardless of how much run history is deleted.
 
-There is no scheduler — call this endpoint from cron, a CI job, or any
-trigger you control, on whatever cadence you choose.
+Call this endpoint from cron, a CI job, or any trigger you control, or set
+`AUTO_PRUNE=true` on the API to prune automatically: after each report upload,
+the API deletes the runs of that project that are past its `retentionDays`.
+Automatic pruning is off by default, needs a `retentionDays` on the project,
+and skips a project whose `retentionDays` is lower than its `windowDays` (with
+a warning in the log). A project that receives no report is not pruned.
 
 **Dry-run is the default.** Without `?confirm=true`, the route reports the
 counts it *would* delete and **deletes nothing**. Deletion only happens with

@@ -1,6 +1,7 @@
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { db, testRuns, testResults, flakyTests, projects } from '../db';
+import { autoPrune } from '../services/retention';
 
 // These tests require the database and ADMIN_TOKEN to be configured
 const hasDatabase = !!process.env.DATABASE_URL;
@@ -1121,6 +1122,60 @@ describeAdmin('Admin API Integration Tests', () => {
       expect(await runSurvives(oldRunId)).toBe(false);
       expect(await runSurvives(recentRunId)).toBe(true);
       expect(await resultsCountForRun(recentRunId)).toBeGreaterThan(0);
+    });
+
+    // AUTO_PRUNE: the same deletion, triggered by an ingest.
+    describe('automatic prune after an ingest', () => {
+      beforeEach(() => vi.stubEnv('AUTO_PRUNE', undefined));
+      afterEach(() => vi.unstubAllEnvs());
+
+      it('deletes only the old runs of the project that received the report', async () => {
+        const mine = await createPruneProject('auto-mine');
+        const other = await createPruneProject('auto-other');
+        await setRetentionDays(mine.projectId, 14);
+        await setRetentionDays(other.projectId, 14);
+        const oldRun = await ingestBackdatedRun(mine.token, 15);
+        const recentRun = await ingestBackdatedRun(mine.token, 13);
+        const otherOldRun = await ingestBackdatedRun(other.token, 30);
+
+        vi.stubEnv('AUTO_PRUNE', 'true');
+        const newRun = await ingestBackdatedRun(mine.token, 0);
+
+        expect(await waitFor(async () => !(await runSurvives(oldRun)))).toBe(true);
+        expect(await resultsCountForRun(oldRun)).toBe(0);
+        expect(await runSurvives(recentRun)).toBe(true);
+        expect(await runSurvives(newRun)).toBe(true);
+        expect(await runSurvives(otherOldRun)).toBe(true);
+      });
+
+      it.each([undefined, '', '1', 'false'])('an ingest deletes nothing when AUTO_PRUNE is %j', async (value) => {
+        const { projectId, token } = await createPruneProject(`auto-off-${value}`);
+        await setRetentionDays(projectId, 14);
+        const oldRun = await ingestBackdatedRun(token, 30);
+
+        vi.stubEnv('AUTO_PRUNE', value);
+        await ingestBackdatedRun(token, 0);
+        await waitForFlakyReconcile(projectId);
+
+        // Nothing signals "no prune happened": watch for the deletion for a while.
+        expect(await waitFor(async () => !(await runSurvives(oldRun)), { timeoutMs: 300 })).toBe(false);
+      });
+
+      it('keeps everything without a retention, or with one shorter than the flakiness window', async () => {
+        const { projectId, token } = await createPruneProject('auto-guards');
+        const oldRun = await ingestBackdatedRun(token, 400);
+        expect(await autoPrune(projectId)).toBe(0);
+
+        await setRetentionDays(projectId, 20);
+        await db.update(projects).set({ windowDays: 30 }).where(eq(projects.id, projectId));
+        expect(await autoPrune(projectId)).toBe(0);
+        expect(await runSurvives(oldRun)).toBe(true);
+
+        // The control: the same project with a valid pair.
+        await db.update(projects).set({ windowDays: 20 }).where(eq(projects.id, projectId));
+        expect(await autoPrune(projectId)).toBe(1);
+        expect(await runSurvives(oldRun)).toBe(false);
+      });
     });
 
     // Test plan #4 — the single most important regression: flaky_tests (the

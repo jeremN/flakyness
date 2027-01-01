@@ -49,7 +49,8 @@ export const projects = pgTable('projects', {
   webhookKind: varchar('webhook_kind', { length: 16 }),
   // Per-project data retention. NULL means "keep forever" (the default for
   // every existing install). When set, `POST /admin/projects/:id/prune`
-  // deletes test_runs older than this many days; test_results cascade.
+  // deletes test_runs older than this many days; test_results cascade. With
+  // AUTO_PRUNE=true, each ingest does the same (services/retention.ts).
   // Must never be lower than the resolved flakiness windowDays — see
   // routes/admin.ts.
   retentionDays: integer('retention_days'),

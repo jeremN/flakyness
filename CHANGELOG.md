@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `AUTO_PRUNE=true` deletes the runs past a project's `retentionDays` after each
+  report upload. Off by default: without it, nothing changes.
 - New overview page: the health of the project, the tests that need attention
   with their last error and latest results, and the problems of each day.
   A project without reports shows how to send the first one.

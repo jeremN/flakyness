@@ -104,6 +104,13 @@ describe('computeVerdicts', () => {
     expect(judge(history('FFFPPP').reverse())?.verdict).toBe('healthy');
   });
 
+  it('lets a pass end the streak of its own upload, in either row order', () => {
+    const at = (rows: VerdictRow[]) => rows.map((row) => ({ ...row, createdAt: new Date(0) }));
+    const upload = at(history('FFFP', { commit: 'same' }));
+    expect(judge(upload)).toMatchObject({ verdict: 'flaky', consecutiveFailures: 0 });
+    expect(judge(upload.reverse())).toMatchObject({ verdict: 'flaky', consecutiveFailures: 0 });
+  });
+
   it('keeps tests separate', () => {
     const other = history('FFF').map((row) => ({ ...row, testName: 'u' }));
     const verdicts = computeVerdicts([...history('PPP'), ...other], config);

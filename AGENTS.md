@@ -368,6 +368,12 @@ SvelteKit dashboard. Deep context: `.agent/CONTEXT.md`. API contract:
   `forks` config used elsewhere. Browser-mode `.svelte` components are NOT
   mutation-tested (Stryker has no browser-mode support) — the A3b render
   tests remain their guard.
+- **Property-based tests (`*.property.test.ts`, fast-check) use a new random
+  seed on every run.** A failure is a real counterexample, never a flake: replay
+  it with the printed `seed` and `path`, fix the code or the property, and keep
+  the counterexample as an example test. `fc.assert` is async since fast-check 5,
+  so always `return` it: otherwise a failing property only shows as an unhandled
+  rejection. They are excluded from Stryker, whose scores must be reproducible.
 - New notification event kinds go through neutral events
   (`services/notifications/events.ts`) + a per-channel formatter, never a new
   bespoke sender. The **`generic` formatter is a frozen backward-compat

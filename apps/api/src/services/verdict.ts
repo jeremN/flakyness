@@ -74,9 +74,16 @@ function judge(rows: VerdictRow[], config: VerdictConfig): TestVerdict {
   const unstableCommits = [...commits.values()].filter((o) => o.flaky || (o.passed && o.failed)).length;
 
   // Oldest first. A `flaky` result ended green, so it breaks a failure streak.
+  // One upload stores all its results at the same instant and can hold the same
+  // test twice (`--repeat-each`): failures go first there, so that a pass in
+  // the same upload always breaks the streak, whatever the row order.
   const mainline = rows
     .filter((row) => row.branch === config.defaultBranch)
-    .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+    .sort(
+      (a, b) =>
+        a.createdAt.getTime() - b.createdAt.getTime() ||
+        Number(b.status === 'failed') - Number(a.status === 'failed')
+    );
   let consecutiveFailures = 0;
   let recoveries = 0;
   for (const row of mainline) {

@@ -3,6 +3,20 @@ import { parsePlaywrightReport } from './playwright';
 import type { ParsedReport } from './types';
 
 /**
+ * Replace what Postgres refuses to store with U+FFFD: U+0000 (text and jsonb)
+ * and lone surrogates (jsonb), such as an emoji cut in half by a length limit.
+ * One such character in a test's output would otherwise fail the whole upload.
+ */
+function toStorable<T>(value: T): T {
+  if (typeof value === 'string') return value.toWellFormed().replaceAll('\0', '\uFFFD') as T;
+  if (Array.isArray(value)) return value.map(toStorable) as T;
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, toStorable(v)])) as T;
+  }
+  return value;
+}
+
+/**
  * A report parser recognizes one CI report format and parses it into the
  * neutral `ParsedReport` shape. Adding a framework = implement this interface
  * and append to `REPORT_PARSERS` — the ingest route never changes.
@@ -57,7 +71,8 @@ export function dispatchReport(
   for (const parser of parsers) {
     if (!parser.detect(body)) continue;
     try {
-      return { ok: true, parser: parser.name, report: parser.parse(body) };
+      const report = parser.parse(body);
+      return { ok: true, parser: parser.name, report: { ...report, results: toStorable(report.results) } };
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown error';
       return { ok: false, kind: 'malformed', parser: parser.name, message };

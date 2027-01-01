@@ -9,5 +9,7 @@ export default defineConfig({
     pool: 'threads',
     environment: 'node',
     include: ['src/**/*.test.ts'],
+    // Random inputs would make mutation scores vary from run to run.
+    exclude: ['**/node_modules/**', 'src/**/*.property.test.ts'],
   },
 });

@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 (2027-01-02)
 
-No database migration. Update the API before the dashboard.
+The quality audits are now in the dashboard. No database migration. Update the API before the dashboard.
 
 - New Audits page: the accessibility, SEO and performance scores of a branch over
   time, and the page of each audit with what got worse, every issue and the

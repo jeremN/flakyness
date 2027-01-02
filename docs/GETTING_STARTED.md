@@ -386,7 +386,7 @@ Needs Docker with Compose, on an `amd64` server. No clone, no build:
 
 ```bash
 mkdir flackyness && cd flackyness
-version=0.3.0
+version=0.4.0
 curl -fsSLO "https://raw.githubusercontent.com/jeremN/flakyness/v$version/deploy/docker-compose.yml"
 
 cat > .env << EOF

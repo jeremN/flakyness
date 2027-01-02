@@ -61,7 +61,14 @@ interface CommitOutcome {
   flaky: boolean;
 }
 
-function judge(rows: VerdictRow[], config: VerdictConfig): TestVerdict {
+/**
+ * Judge one test from all its results, in any order. `null` when it never ran:
+ * a skipped test is evidence of nothing.
+ */
+export function judgeTest(results: VerdictRow[], config: VerdictConfig): TestVerdict | null {
+  const rows = results.filter((row) => row.status === 'passed' || row.status === 'failed' || row.status === 'flaky');
+  if (rows.length === 0) return null;
+
   const commits = new Map<string, CommitOutcome>();
   for (const row of rows) {
     const outcome = commits.get(row.commitSha) ?? { passed: false, failed: false, flaky: false };
@@ -108,17 +115,4 @@ function judge(rows: VerdictRow[], config: VerdictConfig): TestVerdict {
     return { verdict: 'insufficient-data', ...evidence };
   }
   return { verdict: 'healthy', ...evidence };
-}
-
-/** Judge every test in `rows`, keyed by test name. Row order does not matter. */
-export function computeVerdicts(rows: VerdictRow[], config: VerdictConfig): Map<string, TestVerdict> {
-  const byTest = new Map<string, VerdictRow[]>();
-  for (const row of rows) {
-    // A skipped test did not run: it is evidence of nothing.
-    if (row.status !== 'passed' && row.status !== 'failed' && row.status !== 'flaky') continue;
-    const list = byTest.get(row.testName);
-    if (list) list.push(row);
-    else byTest.set(row.testName, [row]);
-  }
-  return new Map([...byTest].map(([name, list]) => [name, judge(list, config)]));
 }

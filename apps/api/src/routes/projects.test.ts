@@ -795,7 +795,7 @@ describeWithDb('Projects API Integration Tests', () => {
     // the filter deleted. Asserting emptiness outright is what IS provable here.
     //
     // No fixture in this describe's shared projects can prove that invariant
-    // either: `analyzeFlakiness` drops any test with fewer than
+    // either: `computeFlakiness` drops any test with fewer than
     // `minRuns` runs (flakiness.ts:16 sets minRuns=3; the filter is at
     // flakiness.ts:119). The only pre-existing populated project, `runDetailProjectId`,
     // ingests two reports (:379 and :535) — two runs per test, still under the
@@ -1213,7 +1213,7 @@ describeWithDb('Projects API Integration Tests', () => {
       expect(res.status).toBe(200);
 
       const body = await res.json();
-      // analyzeFlakiness reads test_results (written synchronously during
+      // analyzeWithVerdicts reads test_results (written synchronously during
       // ingest), not flaky_tests, so this does not race the un-awaited
       // updateFlakyTests() reconcile described in AGENTS.md.
 

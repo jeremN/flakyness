@@ -4,16 +4,11 @@ import type { FailureDetail, ParsedReport, ParsedTestResult } from './types';
 // Playwright JSON Reporter Schema
 // Based on https://playwright.dev/docs/test-reporters#json-reporter
 
-// Define types for recursive schemas
-interface TestStep {
-  title: string;
-  category?: string;
-  startTime?: string;
-  duration?: number;
-  error?: unknown;
-  steps?: TestStep[];
-}
+// No string has a maximum length here: one long assertion message must not
+// refuse the whole report. What is stored is cut below, and the size of a body
+// is limited by the route. `steps` is left out because nothing reads it.
 
+// Define types for recursive schemas
 interface TestCaseType {
   title: string;
   ok: boolean;
@@ -40,20 +35,11 @@ interface SuiteType {
   suites?: SuiteType[];
 }
 
-const TestStepSchema: z.ZodType<TestStep> = z.object({
-  title: z.string().max(1000),
-  category: z.string().optional(),
-  startTime: z.string().optional(),
-  duration: z.number().optional(),
-  error: z.any().optional(),
-  steps: z.lazy(() => z.array(TestStepSchema)).optional(),
-});
-
 const TestErrorSchema = z.object({
-  message: z.string().max(10_000).optional(),
-  stack: z.string().max(10_000).optional(),
-  value: z.string().max(10_000).optional(),
-  snippet: z.string().max(10_000).optional(),
+  message: z.string().optional(),
+  stack: z.string().optional(),
+  value: z.string().optional(),
+  snippet: z.string().optional(),
 });
 
 const TestResultSchema = z.object({
@@ -67,7 +53,6 @@ const TestResultSchema = z.object({
   retry: z.number(),
   startTime: z.string(),
   attachments: z.array(z.any()).optional(),
-  steps: z.array(TestStepSchema).optional(),
 });
 
 // Real `spec.tests[]` entry shape: one entry per Playwright project (browser)
@@ -77,18 +62,18 @@ const TestResultSchema = z.object({
 const TestEntrySchema = z.object({
   timeout: z.number().optional(),
   annotations: z.array(z.object({
-    type: z.string().max(200),
-    description: z.string().max(2000).optional(),
+    type: z.string(),
+    description: z.string().optional(),
   })).optional(),
   expectedStatus: z.string().optional(),
-  projectId: z.string().max(200).optional(),
-  projectName: z.string().max(200).optional(),
+  projectId: z.string().optional(),
+  projectName: z.string().optional(),
   results: z.array(TestResultSchema).optional(),
   status: z.string().optional(),
 });
 
 const TestCaseSchema: z.ZodType<TestCaseType> = z.object({
-  title: z.string().max(1000),
+  title: z.string(),
   ok: z.boolean(),
   tags: z.array(z.string()).optional(),
   tests: z.array(TestEntrySchema).optional(),
@@ -112,7 +97,7 @@ const TestCaseSchema: z.ZodType<TestCaseType> = z.object({
 });
 
 const SuiteSchema: z.ZodType<SuiteType> = z.object({
-  title: z.string().max(1000),
+  title: z.string(),
   file: z.string().optional(),
   column: z.number().optional(),
   line: z.number().optional(),
@@ -327,7 +312,10 @@ function mergeAnnotations(
     const key = `${annotation.type} ${annotation.description ?? ''}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    merged.push(annotation);
+    merged.push({
+      type: clamp(annotation.type, 200),
+      ...(annotation.description !== undefined && { description: clamp(annotation.description, 2000) }),
+    });
   }
   return merged;
 }

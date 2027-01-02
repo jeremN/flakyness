@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { Run } from './changes';
 import { findStoppedSuites } from './suites';
+import { TestDirectory } from './test-set';
 
 const DAY = 86_400_000;
 const at = (day: number) => new Date(Date.UTC(2026, 6, 1) + day * DAY);
 const names = (prefix: string, count: number, from = 0) => Array.from({ length: count }, (_, i) => `${prefix}${from + i}`);
-const run = (day: number, tests: string[]): Run => ({ id: `${tests[0]}@${day}`, at: at(day), tests: new Set(tests) });
+const directory = new TestDirectory();
+const run = (day: number, tests: string[]): Run => ({ id: `${tests[0]}@${day}`, at: at(day), tests: directory.set(tests) });
 const every = (days: number[], tests: string[]) => days.map((day) => run(day, tests));
 const stopped = (runs: Run[]) =>
   findStoppedSuites([...runs].sort((a, b) => a.at.getTime() - b.at.getTime()), 3).map((s) => [s.firstTest, s.tests]);

@@ -1,13 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { listTests, type TrackedTest } from './test-health';
-import type { ChangeRow } from './changes';
-import type { ResultRow } from './flakiness';
-import type { VerdictRow } from './verdict';
+import { TestListing, type TrackedTest } from './test-health';
+import type { VerdictConfig } from './verdict';
+import { groupByTest, type WindowRow } from './window';
 
 const config = { defaultBranch: 'main', flakeThreshold: 0.05, minRuns: 3 };
 const at = (hour: number) => new Date(Date.UTC(2026, 6, 1, hour));
 
-function history(testName: string, statuses: string[], branch = 'main'): (ResultRow & VerdictRow & ChangeRow)[] {
+function history(testName: string, statuses: string[], branch = 'main'): WindowRow[] {
   return statuses.map((status, i) => ({
     testName, testFile: `${testName}.spec.ts`, status, branch, commitSha: `${branch}-${i}`, createdAt: at(i),
     testRunId: `run-${i}`, durationMs: 10,
@@ -17,7 +16,13 @@ const tracked = (testName: string, over: Partial<TrackedTest> = {}): TrackedTest
   id: `id-${testName}`, testName, testFile: 'old.spec.ts', lastSeen: at(0), status: 'active', quarantineReleasedAt: null, ...over,
 });
 
-describe('listTests', () => {
+function listTests(rows: WindowRow[], cfg: VerdictConfig, known: TrackedTest[]) {
+  const listing = new TestListing(cfg, known);
+  for (const [testName, list] of groupByTest(rows)) listing.add({ testName, testFile: list[0].testFile, rows: list });
+  return listing.list();
+}
+
+describe('TestListing', () => {
   it('lists every test, most urgent first, healthy last', () => {
     const rows = [
       ...history('fine', ['passed', 'passed', 'passed']),

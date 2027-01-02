@@ -31,6 +31,16 @@ export const db: Db = new Proxy({} as Db, {
 });
 
 /**
+ * The postgres.js client behind `db`, for what Drizzle does not offer: reading
+ * a large result through a cursor (services/window.ts). Dates come back as
+ * text, because Drizzle turns off the client's own date parsing.
+ */
+export function sqlClient(): ReturnType<typeof postgres> {
+  realDb ??= initDb();
+  return queryClient!;
+}
+
+/**
  * Gracefully close all database connections.
  * Call this during server shutdown.
  */

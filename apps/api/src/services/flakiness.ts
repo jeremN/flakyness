@@ -1,7 +1,7 @@
-import { eq, and, gte, sql, desc, inArray } from 'drizzle-orm';
+import { eq, and, gte, sql, inArray } from 'drizzle-orm';
 import { db, testResults, testRuns, flakyTests, projects } from '../db';
-import type { ChangeRow } from './changes';
-import { computeVerdicts, type TestVerdict, type VerdictRow } from './verdict';
+import { judgeTest, type TestVerdict } from './verdict';
+import { streamHistories, windowStart } from './window';
 
 export interface FlakinessConfig {
   /** Number of days to look back for analysis */
@@ -145,101 +145,53 @@ export function computeFlakiness(
   return flakiness;
 }
 
-/**
- * Every result of a project within the window, newest first.
- *
- * A nightly suite of 20,000 tests makes several hundred thousand rows here, so
- * what many rows have in common is kept in memory once: the run is not joined
- * to each row, and equal names share one string.
- */
-export async function loadWindowResults(
-  projectId: string,
-  windowDays: number
-): Promise<(ResultRow & VerdictRow & ChangeRow)[]> {
-  const cutoffDate = new Date();
-  cutoffDate.setDate(cutoffDate.getDate() - windowDays);
+type FlakyTest = Pick<TestFlakiness, 'testName' | 'testFile' | 'totalRuns' | 'flakeRate' | 'lastSeen'> & {
+  flakeCount: number;
+};
 
-  const results = await db
+/**
+ * The tests of a project that `computeFlakiness` calls flaky. Postgres does the
+ * counting: this runs after every upload, and a window can hold several hundred
+ * thousand results.
+ */
+async function findFlakyTests(projectId: string, config: FlakinessConfig): Promise<FlakyTest[]> {
+  const total = sql`count(*) filter (where ${testResults.status} in ('passed', 'failed', 'flaky'))`;
+  const problems = sql`count(*) filter (where ${testResults.status} in ('failed', 'flaky'))`;
+  const rows = await db
     .select({
       testName: testResults.testName,
-      testFile: testResults.testFile,
-      status: testResults.status,
-      durationMs: testResults.durationMs,
-      createdAt: testResults.createdAt,
-      testRunId: testResults.testRunId,
+      testFile: sql<string>`coalesce((array_agg(${testResults.testFile} order by ${testResults.createdAt} desc))[1], '')`,
+      totalRuns: sql`${total}`.mapWith(Number),
+      flakeCount: sql`${problems}`.mapWith(Number),
+      lastSeen: sql`max(${testResults.createdAt})`.mapWith(testResults.createdAt),
     })
     .from(testResults)
     .innerJoin(testRuns, eq(testResults.testRunId, testRuns.id))
-    .where(
-      and(
-        eq(testRuns.projectId, projectId),
-        gte(testResults.createdAt, cutoffDate)
-      )
-    )
-    .orderBy(desc(testResults.createdAt));
-
-  // After the results, so that every run they name is known. Only a run
-  // deleted in between is not, and its results are gone with it.
-  const runs = new Map(
-    (
-      await db
-        .select({ id: testRuns.id, branch: testRuns.branch, commitSha: testRuns.commitSha })
-        .from(testRuns)
-        .where(eq(testRuns.projectId, projectId))
-    ).map((run) => [run.id, run])
-  );
-  const strings = new Map<string, string>();
-  const shared = (text: string): string => {
-    const known = strings.get(text);
-    if (known === undefined) strings.set(text, text);
-    return known ?? text;
-  };
-
-  const rows: (ResultRow & VerdictRow & ChangeRow)[] = [];
-  for (const result of results) {
-    const run = runs.get(result.testRunId);
-    if (!run) continue;
-    rows.push({
-      testName: shared(result.testName),
-      testFile: result.testFile && shared(result.testFile),
-      status: shared(result.status),
-      durationMs: result.durationMs,
-      createdAt: result.createdAt,
-      testRunId: run.id,
-      branch: run.branch,
-      commitSha: run.commitSha,
-    });
-  }
-  return rows;
+    .where(and(eq(testRuns.projectId, projectId), gte(testResults.createdAt, windowStart(config.windowDays))))
+    .groupBy(testResults.testName)
+    // float8, like the numbers of `computeFlakiness`. nullif: a test that was
+    // only skipped has no rate, whatever `minRuns` says.
+    .having(
+      sql`${total} >= ${config.minRuns} and ${problems}::float8 / nullif(${total}, 0)::float8 >= ${config.flakeThreshold}::float8`
+    );
+  return rows.map((row) => ({ ...row, flakeRate: row.flakeCount / row.totalRuns }));
 }
 
 /**
- * Analyze test results for a project and detect flaky tests.
- *
- * Runs the DB query for the time window, then delegates the pure
- * aggregation to `computeFlakiness`.
- */
-export async function analyzeFlakiness(
-  projectId: string,
-  config: Partial<FlakinessConfig> = {}
-): Promise<TestFlakiness[]> {
-  const resolved = { ...DEFAULT_CONFIG, ...config };
-  return computeFlakiness(await loadWindowResults(projectId, resolved.windowDays), resolved);
-}
-
-/**
- * `analyzeFlakiness` plus the health verdict of each test, both computed from
- * the same rows so the two can be compared.
+ * The flake rate and the health verdict of each test, both computed from the
+ * same rows so the two can be compared. Highest flake rate first.
  */
 export async function analyzeWithVerdicts(
   projectId: string,
   config: FlakinessConfig & { defaultBranch: string }
 ): Promise<(TestFlakiness & TestVerdict)[]> {
-  const results = await loadWindowResults(projectId, config.windowDays);
-  const verdicts = computeVerdicts(results, config);
-  // Both functions count the same non-skipped results, so every analyzed test
-  // has a verdict.
-  return computeFlakiness(results, config).map((test) => ({ ...test, ...verdicts.get(test.testName)! }));
+  const analyzed: (TestFlakiness & TestVerdict)[] = [];
+  for await (const { rows } of streamHistories(projectId, windowStart(config.windowDays))) {
+    const [flakiness] = computeFlakiness(rows, config);
+    const verdict = judgeTest(rows, config);
+    if (flakiness && verdict) analyzed.push({ ...flakiness, ...verdict });
+  }
+  return analyzed.sort((a, b) => b.flakeRate - a.flakeRate);
 }
 
 // Postgres bind-param limit forces chunking multi-row statements; matches
@@ -263,7 +215,7 @@ export async function updateFlakyTests(
   projectId: string,
   config: Partial<FlakinessConfig> = {}
 ): Promise<{ updated: number; resolved: number; newlyFlaky: string[]; newlyResolved: string[] }> {
-  const analysis = await analyzeFlakiness(projectId, config);
+  const flaky = await findFlakyTests(projectId, { ...DEFAULT_CONFIG, ...config });
 
   // Get existing flaky tests for this project
   const existingFlaky = await db.query.flakyTests.findMany({
@@ -271,27 +223,23 @@ export async function updateFlakyTests(
   });
 
   // Rows to upsert: every currently-flaky test.
-  const flakyRows = analysis
-    .filter(test => test.isFlaky)
-    .map(test => ({
-      projectId,
-      testName: test.testName,
-      testFile: test.testFile,
-      firstDetected: new Date(),
-      lastSeen: test.lastSeen,
-      flakeCount: test.failCount + test.flakyCount,
-      totalRuns: test.totalRuns,
-      flakeRate: test.flakeRate.toFixed(4),
-      status: 'active',
-    }));
+  const flakyRows = flaky.map(test => ({
+    projectId,
+    testName: test.testName,
+    testFile: test.testFile,
+    firstDetected: new Date(),
+    lastSeen: test.lastSeen,
+    flakeCount: test.flakeCount,
+    totalRuns: test.totalRuns,
+    flakeRate: test.flakeRate.toFixed(4),
+    status: 'active',
+  }));
 
-  // Ids to resolve: active rows that are (a) analyzed but no longer flaky, or
-  // (b) absent from the analysis entirely. Built from a Map lookup (not
-  // analysis.find() inside a filter) to stay O(n) on large projects.
-  const isFlakyByName = new Map(analysis.map(test => [test.testName, test.isFlaky]));
+  // Ids to resolve: active rows that are no longer flaky, or that left the
+  // window entirely.
+  const flakyNames = new Set(flaky.map(test => test.testName));
   const resolveIds = existingFlaky
-    .filter(existing => existing.status === 'active')
-    .filter(existing => !(isFlakyByName.get(existing.testName) ?? false))
+    .filter(existing => existing.status === 'active' && !flakyNames.has(existing.testName))
     .map(existing => existing.id);
 
   // Transition detection: computed from the same `existingFlaky` /

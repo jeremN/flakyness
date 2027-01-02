@@ -441,8 +441,7 @@ projectsRouter.get(
     // explicit query params still take precedence over both.
     const resolvedConfig = resolveProjectConfig(project);
 
-    // Clamp/validate the window so an attacker can't force an unbounded
-    // in-memory aggregation (analyzeWithVerdicts loads matching rows into memory).
+    // Clamp/validate the window so an attacker can't force an unbounded read.
     const windowDays = Math.min(
       Math.max(
         parseInt(c.req.query('days') || String(resolvedConfig.windowDays), 10) || resolvedConfig.windowDays,
@@ -517,7 +516,7 @@ projectsRouter.get(
     }
 
     // An unreadable `days` falls back to the project's window, like a missing
-    // one. Clamped because every row of the window is loaded into memory.
+    // one. Clamped because every row of the window is read.
     const rawDays = parseInt(c.req.query('days') ?? '', 10);
     const days = Number.isNaN(rawDays) ? undefined : Math.min(Math.max(rawDays, 1), 90);
 

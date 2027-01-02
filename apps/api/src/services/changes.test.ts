@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { computeChanges, judgeMissing, judgeSlowdown, type ChangeRow, type MuteState } from './changes';
+import { ChangeTracker, judgeMissing, judgeSlowdown, presenceOf, type ChangeRow, type MuteState } from './changes';
+import { groupByTest } from './window';
 
 const HOUR = 3_600_000;
 const at = (hour: number) => new Date(Date.UTC(2026, 6, 1) + hour * HOUR);
@@ -36,7 +37,7 @@ describe('judgeSlowdown', () => {
 
 describe('judgeMissing', () => {
   it('counts the later runs without the test', () => {
-    expect(judgeMissing(hours(0, 1, 2), hours(3, 4), 3)).toEqual({ lastSeen: at(2), missedRuns: 2 });
+    expect(judgeMissing(presenceOf(hours(0, 1, 2)), hours(3, 4), 3)).toEqual({ lastSeen: at(2), missedRuns: 2 });
   });
 
   it.each([
@@ -44,23 +45,26 @@ describe('judgeMissing', () => {
     ['a test hardly seen', hours(0, 1), hours(2, 3, 4)],
     ['a nightly test between two nights', hours(0, 24, 48), hours(50, 60, 84)],
   ])('ignores %s', (_, seen, missed) => {
-    expect(judgeMissing(seen, missed, 3)).toBeNull();
+    expect(judgeMissing(presenceOf(seen), missed, 3)).toBeNull();
   });
 
   it('flags a nightly test once it misses its night', () => {
-    expect(judgeMissing(hours(0, 24, 48), hours(50, 60, 85), 3)).toEqual({ lastSeen: at(48), missedRuns: 3 });
+    expect(judgeMissing(presenceOf(hours(0, 24, 48)), hours(50, 60, 85), 3)).toEqual({ lastSeen: at(48), missedRuns: 3 });
   });
 });
 
-describe('computeChanges', () => {
+describe('ChangeTracker', () => {
   const config = { defaultBranch: 'main', minRuns: 3 };
   const run = (hour: number, names: string[], over: Partial<ChangeRow> = {}): ChangeRow[] =>
     names.map((testName) => ({
       testName, testRunId: `${over.branch ?? 'main'}-${hour}-${names.length}`, status: 'passed', branch: 'main',
       durationMs: 10, createdAt: at(hour), ...over,
     }));
-  const changed = (rows: ChangeRow[], mutes: [string, MuteState][] = []) =>
-    computeChanges([...rows].reverse(), config, new Map(mutes));
+  const changed = (rows: ChangeRow[], mutes: [string, MuteState][] = []) => {
+    const tracker = new ChangeTracker(config, new Map(mutes));
+    for (const [testName, list] of groupByTest([...rows].reverse())) tracker.add(testName, list);
+    return tracker.changes();
+  };
   const full = ['a', 'b', 'c', 'gone'];
   const before = [0, 1, 2].flatMap((h) => run(h, full));
 

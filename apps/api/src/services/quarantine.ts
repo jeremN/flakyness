@@ -1,7 +1,8 @@
 import { and, eq, lt, gt, sql } from 'drizzle-orm';
 import { db, flakyTests, testResults, testRuns, quarantineEvents, quarantineRules } from '../db';
 import { resolveProjectConfig, type ProjectFlakinessOverrides } from './flakiness';
-import { evaluateRules, type EvalRule, type TestSliceResult } from './rules';
+import { evaluateRules, type EvalRule, type RuleDecision, type TestSliceResult } from './rules';
+import { streamHistories } from './window';
 
 export interface QuarantineConfig {
   enabled: boolean;
@@ -56,6 +57,17 @@ export async function reconcileQuarantine(
 ): Promise<QuarantineTransition[]> {
   const cfg = resolveQuarantineConfig(project);
   const now = new Date();
+  const rules = cfg.enabled
+    ? await db
+        .select()
+        .from(quarantineRules)
+        .where(and(eq(quarantineRules.projectId, projectId), eq(quarantineRules.enabled, true)))
+        .orderBy(quarantineRules.position)
+    : [];
+  // Reads every result of the window, so before the transaction: nothing it
+  // writes changes the outcome.
+  const judged = rules.length > 0 ? await judgeByRules(projectId, project, rules, now) : null;
+
   // One transaction for every status write AND the audit rows (backlog #16).
   // A failed quarantine_events insert used to leave a transition with no
   // audit row; now it rolls the transitions back too. The caller notifies
@@ -84,16 +96,10 @@ export async function reconcileQuarantine(
 
     // Phase 3: PROMOTE — only when enabled.
     if (cfg.enabled) {
-      const rules = await tx
-        .select()
-        .from(quarantineRules)
-        .where(and(eq(quarantineRules.projectId, projectId), eq(quarantineRules.enabled, true)))
-        .orderBy(quarantineRules.position);
-
-      if (rules.length === 0) {
-        await promoteLegacy(tx, projectId, cfg, now, transitions); // plan-051 path, unchanged
+      if (judged) {
+        await promoteWithRules(tx, projectId, cfg, judged, now, transitions);
       } else {
-        await promoteWithRules(tx, projectId, project, cfg, rules, now, transitions);
+        await promoteLegacy(tx, projectId, cfg, now, transitions); // plan-051 path, unchanged
       }
     }
 
@@ -156,61 +162,73 @@ function toEvalRule(row: typeof quarantineRules.$inferSelect, defaultWindowDays:
   };
 }
 
-async function promoteWithRules(
-  tx: Tx,
+/** What the rules say about one test, and the numbers stored with its mute. */
+interface JudgedByRules {
+  decision: RuleDecision;
+  testFile: string | null;
+  totalRuns: number;
+  flakeRate: number;
+}
+
+/** Every test of the window against the rules, one test in memory at a time. */
+async function judgeByRules(
   projectId: string,
   project: ProjectQuarantineOverrides,
-  cfg: QuarantineConfig,
   ruleRows: (typeof quarantineRules.$inferSelect)[],
-  now: Date,
-  transitions: QuarantineTransition[],
-): Promise<void> {
+  now: Date
+): Promise<Map<string, JudgedByRules>> {
   const flakiness = resolveProjectConfig(project);
   const rules = ruleRows.map((row) => toEvalRule(row, flakiness.windowDays));
   // Evaluation window = widest effective rule window (null → project → global 14), capped 90.
   const windowDays = Math.min(90, Math.max(...rules.map((r) => r.windowDays ?? flakiness.windowDays)));
-  const cutoff = new Date(now.getTime() - windowDays * DAY);
+  const start = new Date(now.getTime() - windowDays * DAY);
 
-  // One fetch of the whole window; the engine slices per rule in memory (no N+1).
-  const rows = await tx.select({
-      testName: testResults.testName, testFile: testResults.testFile, status: testResults.status,
-      tags: testResults.tags, branch: testRuns.branch, createdAt: testResults.createdAt,
-    })
-    .from(testResults).innerJoin(testRuns, eq(testResults.testRunId, testRuns.id))
-    .where(and(eq(testRuns.projectId, projectId), gt(testResults.createdAt, cutoff)));
-
-  const byTest = new Map<string, { file: string | null; results: TestSliceResult[] }>();
-  for (const row of rows) {
-    const entry = byTest.get(row.testName) ?? { file: row.testFile, results: [] };
-    entry.results.push({ status: row.status, branch: row.branch, testFile: row.testFile, tags: row.tags ?? [], createdAt: row.createdAt });
-    byTest.set(row.testName, entry);
+  const judged = new Map<string, JudgedByRules>();
+  for await (const { testName, testFile, rows } of streamHistories(projectId, start, { selectors: true })) {
+    judged.set(testName, {
+      decision: evaluateRules(rules, rows, now),
+      testFile,
+      totalRuns: rows.length,
+      flakeRate: sliceFlakeRate(rows),
+    });
   }
+  return judged;
+}
 
+async function promoteWithRules(
+  tx: Tx,
+  projectId: string,
+  cfg: QuarantineConfig,
+  judged: ReadonlyMap<string, JudgedByRules>,
+  now: Date,
+  transitions: QuarantineTransition[],
+): Promise<void> {
   // ALL flaky_tests rows for the project: active rows drive the no-match legacy
   // fallback; ignored rows let us leave MANUAL mutes untouched — they are
   // indefinite and must never become an auto mute (which the Release phase would
   // later auto-release).
   const allRows = await tx.select().from(flakyTests).where(eq(flakyTests.projectId, projectId));
   const rowByName = new Map(allRows.map((r) => [r.testName, r]));
-  const candidateNames = new Set<string>([...byTest.keys(), ...allRows.filter((r) => r.status === 'active').map((r) => r.testName)]);
+  const candidateNames = new Set<string>([...judged.keys(), ...allRows.filter((r) => r.status === 'active').map((r) => r.testName)]);
 
   for (const testName of candidateNames) {
-    const entry = byTest.get(testName);
+    const entry = judged.get(testName);
     const existing = rowByName.get(testName);
-    const decision = evaluateRules(rules, entry?.results ?? [], now);
+    // No result in the window: no rule can match it.
+    const decision: RuleDecision = entry?.decision ?? { kind: 'no-match' };
 
-    if (decision.kind === 'quarantine') {
+    if (entry && decision.kind === 'quarantine') {
       if (existing?.status === 'ignored') continue; // already quarantined (auto — Release owns its TTL) or manually muted (immune); never re-enter
       const active = existing?.status === 'active' ? existing : undefined;
       const ttlDays = decision.ttlDays ?? cfg.ttlDays;
       // Clean slate only applies to a previously-released row.
       if (active?.quarantineReleasedAt && !(await hasFreshRuns(tx, projectId, testName, active.quarantineReleasedAt, cfg.minRuns))) continue;
       const expiresAt = new Date(now.getTime() + ttlDays * DAY);
-      const flakeRate = sliceFlakeRate(entry?.results ?? []);
+      const { flakeRate } = entry;
       await tx.insert(flakyTests).values({
-          projectId, testName, testFile: entry?.file ?? active?.testFile ?? null,
+          projectId, testName, testFile: entry.testFile ?? active?.testFile ?? null,
           firstDetected: active?.firstDetected ?? now, lastSeen: now,
-          flakeCount: 0, totalRuns: entry?.results.length ?? active?.totalRuns ?? 0,
+          flakeCount: 0, totalRuns: entry.totalRuns,
           flakeRate: flakeRate.toFixed(4), status: 'ignored', muteSource: 'auto', quarantineExpiresAt: expiresAt,
         })
         .onConflictDoUpdate({

@@ -1060,7 +1060,7 @@ describeAdmin('Admin API Integration Tests', () => {
       });
       if (!settled) {
         throw new Error(
-          'background updateFlakyTests never completed — reports.ts:135 fires it un-awaited; ' +
+          'background updateFlakyTests never completed — post-ingest.ts runs it un-awaited; ' +
             'this test must wait for it before fabricating rows'
         );
       }

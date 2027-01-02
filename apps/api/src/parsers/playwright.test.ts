@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { z } from 'zod';
 import { parsePlaywrightReport, PlaywrightReportSchema } from './playwright';
 
 const sampleReport = JSON.parse(
@@ -258,7 +257,7 @@ describe('Playwright Parser', () => {
 
     it('truncates oversized names and error messages', () => {
       const longTitle = 'x'.repeat(600);
-      const longMessage = 'e'.repeat(10_000); // at the zod schema's own max bound
+      const longMessage = 'e'.repeat(10_000);
 
       const report = {
         config: {},
@@ -300,24 +299,23 @@ describe('Playwright Parser', () => {
       expect(parsed.results[0].errorMessage?.length).toBeLessThanOrEqual(10_000);
     });
 
-    it('rejects strings beyond schema bounds', () => {
-      const tooLongMessage = 'e'.repeat(10_001);
-
+    it('cuts long texts instead of refusing the report', () => {
+      const long = 'e'.repeat(50_000);
       const report = {
         config: {},
         suites: [
           {
-            title: 'toolong.spec.ts',
-            file: 'toolong.spec.ts',
+            title: long,
+            file: 'long.spec.ts',
             specs: [
               {
-                title: 'oversized error',
+                title: long,
                 ok: false,
-                tags: [],
-                file: 'toolong.spec.ts',
+                annotations: [{ type: long, description: long }],
                 tests: [
                   {
-                    projectName: 'chromium',
+                    projectName: long,
+                    annotations: [{ type: 'issue' }],
                     results: [
                       {
                         workerIndex: 0,
@@ -325,7 +323,8 @@ describe('Playwright Parser', () => {
                         duration: 100,
                         retry: 0,
                         startTime: '2026-07-01T00:00:00.000Z',
-                        errors: [{ message: tooLongMessage }],
+                        error: { message: long, stack: long, snippet: long, value: long },
+                        steps: [{ title: long, duration: 1 }],
                       },
                     ],
                   },
@@ -336,46 +335,14 @@ describe('Playwright Parser', () => {
         ],
       };
 
-      expect(() => parsePlaywrightReport(report)).toThrow(z.ZodError);
-    });
-
-    it('rejects an oversized error `value` field beyond the schema bound', () => {
-      const tooLongValue = 'v'.repeat(10_001);
-
-      const report = {
-        config: {},
-        suites: [
-          {
-            title: 'oversized-value.spec.ts',
-            file: 'oversized-value.spec.ts',
-            specs: [
-              {
-                title: 'oversized value field',
-                ok: false,
-                tags: [],
-                file: 'oversized-value.spec.ts',
-                tests: [
-                  {
-                    projectName: 'chromium',
-                    results: [
-                      {
-                        workerIndex: 0,
-                        status: 'failed',
-                        duration: 100,
-                        retry: 0,
-                        startTime: '2026-07-01T00:00:00.000Z',
-                        errors: [{ value: tooLongValue }],
-                      },
-                    ],
-                  },
-                ],
-              },
-            ],
-          },
-        ],
-      };
-
-      expect(() => parsePlaywrightReport(report)).toThrow(z.ZodError);
+      const [result] = parsePlaywrightReport(report).results;
+      const cut = (length: number) => 'e'.repeat(length);
+      expect(result.testName).toBe(cut(500));
+      expect(result.errorMessage).toBe(cut(10_000));
+      expect(result.failureDetail?.errors).toEqual([
+        { message: cut(10_000), stack: cut(10_000), snippet: cut(10_000), value: cut(10_000) },
+      ]);
+      expect(result.annotations).toEqual([{ type: cut(200), description: cut(2000) }, { type: 'issue' }]);
     });
   });
 
@@ -661,12 +628,7 @@ describe('Playwright Parser', () => {
     });
 
     it('clamps oversized stdout to 10,000 chars, keeps an at-bound stack intact, and caps attachments to MAX_ATTACHMENTS (25)', () => {
-      // Not bounded by TestErrorSchema's own zod max (stdout chunks are
-      // `z.any()`) — this is what actually exercises our own clamp(), unlike
-      // the stack case below which is already capped upstream by zod.
       const hugeChunk = 'y'.repeat(15_000);
-      // At the zod schema's own max bound (10,000) — the largest value that
-      // can reach our extractor at all; confirms it survives intact.
       const maxStack = 'x'.repeat(10_000);
 
       const attachments = Array.from({ length: 30 }, (_, i) => ({

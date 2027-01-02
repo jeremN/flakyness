@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 (2027-01-02)
+
+Reports from Cypress, Jest, Go, .NET and other tools, in the CTRF format. No
+database migration. Update the API before the dashboard.
 
 - `POST /api/v1/reports` also reads CTRF, the JSON format with reporters for Cypress,
   Jest, Vitest, Mocha, Go and .NET. Tests that passed on a retry count as flaky. The

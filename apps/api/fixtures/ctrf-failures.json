@@ -1,0 +1,32 @@
+{
+  "jest": [
+    "Cart total always fails"
+  ],
+  "mocha": [
+    "Cart total always fails"
+  ],
+  "vitest-community": [
+    "Cart > total > always fails"
+  ],
+  "go": [
+    "example.com/shop/a › TestTable/bad",
+    "example.com/shop/a › TestTable",
+    "example.com/shop/b › TestTable/bad",
+    "example.com/shop/b › TestTable"
+  ],
+  "dotnet-mstest": [
+    "Shop.Tests › CartTests › AlwaysFails"
+  ],
+  "dotnet-xunit": [
+    "Shop.Tests.CartTests.Fails"
+  ],
+  "edge-cases": [
+    "chromium › Cart › a",
+    "Cart opens",
+    "Cart › Cartography",
+    "same › same",
+    "string",
+    "empty",
+    "slow"
+  ]
+}

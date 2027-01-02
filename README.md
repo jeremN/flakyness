@@ -1,6 +1,6 @@
 # Flackyness 🎭
 
-A self-hosted flaky test tracking system for CI/CD pipelines. Collect, analyze, and visualize flaky E2E test data from Playwright test runs.
+A self-hosted flaky test tracking system for CI/CD pipelines. Collect, analyze, and visualize flaky test data from Playwright, Cypress, Jest, Go, .NET and any tool that writes JUnit XML or [CTRF](docs/API.md#ctrf-support).
 
 ## Features
 
@@ -105,7 +105,7 @@ flackyness/
 │   │   │   ├── routes/         # API endpoints
 │   │   │   ├── middleware/     # Auth, logging
 │   │   │   ├── services/       # Business logic
-│   │   │   ├── parsers/        # Playwright JSON parser
+│   │   │   ├── parsers/        # Playwright JSON, JUnit XML and CTRF parsers
 │   │   │   └── db/             # Drizzle schema
 │   │   └── Dockerfile
 │   │
@@ -193,7 +193,7 @@ See [docs/API.md](docs/API.md) for full API documentation.
 | Method | Endpoint | Auth | Description |
 |--------|----------|------|-------------|
 | `GET` | `/health` | - | Health check |
-| `POST` | `/api/v1/reports` | Project | Upload Playwright report |
+| `POST` | `/api/v1/reports` | Project | Upload a Playwright, JUnit or CTRF report |
 | `GET` | `/api/v1/projects` | - | List projects |
 | `GET` | `/api/v1/projects/:id/stats` | - | Project statistics |
 | `GET` | `/api/v1/projects/:id/flaky-tests` | - | Flaky tests list |

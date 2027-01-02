@@ -1,0 +1,124 @@
+{
+  "reportFormat": "CTRF",
+  "specVersion": "0.3.0",
+  "reportId": "3784e2f7-0173-44ea-b4bc-c5c4beb571eb",
+  "timestamp": "2027-01-02T13:42:28.785Z",
+  "generatedBy": "mocha-ctrf-json-reporter",
+  "results": {
+    "tool": {
+      "name": "mocha"
+    },
+    "summary": {
+      "tests": 5,
+      "passed": 2,
+      "failed": 1,
+      "pending": 2,
+      "skipped": 0,
+      "other": 0,
+      "start": 1798897348786,
+      "stop": 1798897348793
+    },
+    "tests": [
+      {
+        "testId": "ctrf:mocha:v1:20956b66789bd840fcdce380d84bd72c7a18b2051cd4ee02ffbb8d5d6a7aa722",
+        "executionId": "cb2ad7eb-7f9d-4ba5-912b-5867e2df62ee",
+        "attemptId": "10892386-e4b9-46f0-a273-43a8a0fdc6df",
+        "name": "Cart total adds prices",
+        "status": "passed",
+        "duration": 0,
+        "retries": 0,
+        "flaky": false,
+        "filePath": "/tmp/real/js/mo/cart.js",
+        "rawStatus": "passed",
+        "start": 1798897348787,
+        "stop": 1798897348787
+      },
+      {
+        "testId": "ctrf:mocha:v1:149ca98bc1ae5669eb840f33ce60dbe8c3c022134e437fc1b26588c04fd36a1c",
+        "executionId": "fdb4a9a7-fc5f-41c4-b585-61bc3b5e6477",
+        "attemptId": "c7d4f91a-5149-4aae-827a-6c2f3d40decd",
+        "name": "Cart total is flaky",
+        "status": "passed",
+        "duration": 0,
+        "retries": 1,
+        "flaky": true,
+        "filePath": "/tmp/real/js/mo/cart.js",
+        "rawStatus": "passed",
+        "start": 1798897348791,
+        "stop": 1798897348791,
+        "retryAttempts": [
+          {
+            "attempt": 1,
+            "attemptId": "5f6c3a95-9aaf-464a-a04f-30db25e4b5b7",
+            "status": "failed",
+            "duration": 4,
+            "message": "AssertionError The expression evaluated to a falsy value:\n\n  assert(n>1)\n",
+            "trace": "AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:\n\n  assert(n>1)\n\n    at Context.<anonymous> (/tmp/real/js/mo/cart.js:4:26)\n    at callFn (file:///tmp/real/js/node_modules/mocha/lib/runnable.js:360:23)\n    at Test.run (file:///tmp/real/js/node_modules/mocha/lib/runnable.js:348:7)\n    at Runner.runTest (file:///tmp/real/js/node_modules/mocha/lib/runner.js:809:10)\n    at file:///tmp/real/js/node_modules/mocha/lib/runner.js:949:12\n    at next (file:///tmp/real/js/node_modules/mocha/lib/runner.js:724:14)\n    at file:///tmp/real/js/node_modules/mocha/lib/runner.js:734:7\n    at next (file:///tmp/real/js/node_modules/mocha/lib/runner.js:595:14)\n    at Immediate._onImmediate (file:///tmp/real/js/node_modules/mocha/lib/runner.js:702:5)\n    at process.processImmediate (node:internal/timers:484:21)"
+          }
+        ]
+      },
+      {
+        "testId": "ctrf:mocha:v1:ee286cb5a308ace2a717ff30c72ca032e363b1551d22b1b834ae32240396fa2a",
+        "executionId": "98719144-f617-4c8b-8b63-7fde18553847",
+        "attemptId": "e5815a51-74f2-4090-b213-8f1ad906cbd1",
+        "name": "Cart total always fails",
+        "status": "failed",
+        "duration": 0,
+        "retries": 2,
+        "flaky": false,
+        "filePath": "/tmp/real/js/mo/cart.js",
+        "rawStatus": "failed",
+        "start": 1798897348792,
+        "stop": 1798897348792,
+        "retryAttempts": [
+          {
+            "attempt": 1,
+            "attemptId": "e369a368-2b96-4329-893a-ed51489c050b",
+            "status": "failed",
+            "duration": 0,
+            "message": "AssertionError 1 == 2",
+            "trace": "AssertionError [ERR_ASSERTION]: 1 == 2\n    at Context.<anonymous> (/tmp/real/js/mo/cart.js:5:32)\n    at callFn (file:///tmp/real/js/node_modules/mocha/lib/runnable.js:360:23)\n    at Test.run (file:///tmp/real/js/node_modules/mocha/lib/runnable.js:348:7)\n    at Runner.runTest (file:///tmp/real/js/node_modules/mocha/lib/runner.js:809:10)\n    at file:///tmp/real/js/node_modules/mocha/lib/runner.js:949:12\n    at next (file:///tmp/real/js/node_modules/mocha/lib/runner.js:724:14)\n    at file:///tmp/real/js/node_modules/mocha/lib/runner.js:734:7\n    at next (file:///tmp/real/js/node_modules/mocha/lib/runner.js:595:14)\n    at Immediate._onImmediate (file:///tmp/real/js/node_modules/mocha/lib/runner.js:702:5)\n    at process.processImmediate (node:internal/timers:484:21)"
+          },
+          {
+            "attempt": 2,
+            "attemptId": "7336f63b-0742-4430-b867-1ec737d30a80",
+            "status": "failed",
+            "duration": 0,
+            "message": "AssertionError 1 == 2",
+            "trace": "AssertionError [ERR_ASSERTION]: 1 == 2\n    at Context.<anonymous> (/tmp/real/js/mo/cart.js:5:32)\n    at callFn (file:///tmp/real/js/node_modules/mocha/lib/runnable.js:360:23)\n    at Test.run (file:///tmp/real/js/node_modules/mocha/lib/runnable.js:348:7)\n    at Runner.runTest (file:///tmp/real/js/node_modules/mocha/lib/runner.js:809:10)\n    at file:///tmp/real/js/node_modules/mocha/lib/runner.js:949:12\n    at next (file:///tmp/real/js/node_modules/mocha/lib/runner.js:724:14)\n    at file:///tmp/real/js/node_modules/mocha/lib/runner.js:734:7\n    at next (file:///tmp/real/js/node_modules/mocha/lib/runner.js:595:14)\n    at Immediate._onImmediate (file:///tmp/real/js/node_modules/mocha/lib/runner.js:702:5)\n    at process.processImmediate (node:internal/timers:484:21)"
+          }
+        ],
+        "message": "AssertionError 1 == 2",
+        "trace": "AssertionError [ERR_ASSERTION]: 1 == 2\n    at Context.<anonymous> (mo/cart.js:5:32)\n    at process.processImmediate (node:internal/timers:484:21)"
+      },
+      {
+        "testId": "ctrf:mocha:v1:079eb1de8effa05914cd870262ec562e213ccd1fe587a752b009418df83b86a6",
+        "executionId": "0a353596-8818-41d7-aaf0-627af5573974",
+        "attemptId": "ad5ffe32-008a-444d-b8df-ac5b677d10ba",
+        "name": "Cart total skipped one",
+        "status": "pending",
+        "duration": 0,
+        "retries": 0,
+        "flaky": false,
+        "filePath": "/tmp/real/js/mo/cart.js",
+        "rawStatus": "pending",
+        "start": 1798897348792,
+        "stop": 1798897348792
+      },
+      {
+        "testId": "ctrf:mocha:v1:d5033a82f59dd8c065703ad30918440bb1e072a9c88eb627893164e382d2c0f4",
+        "executionId": "05db0b67-0f2f-4072-9057-3019172bca72",
+        "attemptId": "f500af52-c1d8-4d66-add8-a4c9d3ddfaa2",
+        "name": "Cart total pending",
+        "status": "pending",
+        "duration": 0,
+        "retries": 0,
+        "flaky": false,
+        "filePath": "/tmp/real/js/mo/cart.js",
+        "rawStatus": "pending",
+        "start": 1798897348792,
+        "stop": 1798897348792
+      }
+    ]
+  }
+}

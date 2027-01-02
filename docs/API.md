@@ -998,7 +998,7 @@ empty series.
 
 ### Reports
 
-#### Upload a Test Report (Playwright JSON or JUnit XML)
+#### Upload a Test Report (Playwright JSON, JUnit XML or CTRF)
 
 ```http
 POST /api/v1/reports?branch=main&commit=abc123&pipeline=12345
@@ -1021,21 +1021,23 @@ Content-Type: application/json
 | `pipeline` | string | No | CI pipeline ID; max 100 chars |
 | `wait` | string | No | Set to exactly `true` to await flakiness reconciliation before responding — see [Synchronous ingest (`?wait=true`)](#synchronous-ingest-wait-true) below. Any other value (absent, `1`, `yes`) takes the default async behavior. |
 
-**Body:** Raw Playwright JSON report (from `--reporter=json`), or a JUnit XML report.
+**Body:** Raw Playwright JSON report (from `--reporter=json`), a JUnit XML report, or a
+CTRF report. 10 MB at most.
 
 ##### Format detection
 
 The format is detected from the **body content**, not `Content-Type` — CI
 uploaders frequently send an inaccurate or generic content type. The body is
 read once and dispatched by shape to the first recognized report format:
-**JUnit XML** (the body starts with `<`) or **Playwright JSON** (a JSON
-object with a top-level `suites` key). `Content-Type: application/json` or
+**JUnit XML** (the body starts with `<`), **Playwright JSON** (a JSON
+object with a top-level `suites` key) or **CTRF** (a JSON object whose
+`reportFormat` is `CTRF`, or whose `results` holds `summary` and `tests`). `Content-Type: application/json` or
 `application/xml` are both accepted (or any other value) — send whichever
 your CI tool defaults to.
 
 A body matching a recognized format that fails to parse returns
 `400 { "error": "Failed to parse <format> report: <details>" }` (`<format>`
-is `JUnit` or `Playwright`). A body matching neither recognized format
+is `JUnit`, `Playwright` or `CTRF`). A body matching no recognized format
 returns `400 { "error": "Unrecognized report format" }`.
 
 ##### JUnit XML support
@@ -1074,6 +1076,40 @@ Playwright parser applies also apply here. `tags` and `annotations` are
 always empty arrays for JUnit-sourced results (JUnit has no equivalent
 concept) — they persist as `NULL`, same as an empty Playwright report.
 Reports over 50,000 `<testcase>` elements are rejected with a `400`.
+
+##### CTRF support
+
+[CTRF](https://ctrf.io) (Common Test Report Format) is one JSON format with
+reporters for Cypress, Jest, Vitest, Mocha, Go, .NET and others. Prefer it to
+JUnit XML when your tool retries tests: CTRF says which ones passed on a retry.
+
+| Tool | How to write the report |
+|------|-------------------------|
+| Jest | `jest --reporters=default --reporters=jest-ctrf-json-reporter` |
+| Cypress | [`cypress-ctrf-json-reporter`](https://www.npmjs.com/package/cypress-ctrf-json-reporter) in `setupNodeEvents` |
+| Go | `go test -json ./... \| go-ctrf-json-reporter -o ctrf.json` ([source](https://github.com/ctrf-io/go-ctrf-json-reporter)) |
+| .NET (Microsoft.Testing.Platform) | package `Microsoft.Testing.Extensions.CtrfReport` (preview), then `--report-ctrf` |
+| .NET (VSTest) | `dotnet test --logger trx`, then [`DotnetCtrfJsonReporter`](https://github.com/ctrf-io/dotnet-ctrf-json-reporter) |
+
+| CTRF test | Status |
+|-----------|--------|
+| `passed`, with `flaky: true` or a failed attempt in `retryAttempts` | `flaky` |
+| `passed` | `passed` |
+| `failed` | `failed` |
+| `other`, with `rawStatus` `error`, `timeout`, `timedout`, `aborted` or `broken` | `failed` |
+| `skipped`, `pending`, any other `other` | `skipped` |
+
+Field mapping: `testName` is the suites and the name joined with ` › `. A suite
+that is only the name of the file is left out, and a name that already contains
+its suites (Jest, Vitest, xUnit) is kept as it is. `testFile` is `filePath`,
+without the checkout folder of a GitHub runner. `durationMs` adds up all the
+attempts. `retryCount` is the number of `retryAttempts`, or `retries`. The error
+messages, output and attachment names are stored for failed and flaky tests only.
+The counts are computed from the tests, not read from `summary`.
+
+Only `name` and `status` are required on a test. Any other field that is missing
+or of the wrong type is ignored. Reports over 50,000 tests are rejected with a
+`400`.
 
 **Response (201):**
 ```json
@@ -2725,7 +2761,7 @@ An unset or wrong token returns `401`. On success the response is
 | Metric | Type | Labels | Meaning |
 |--------|------|--------|---------|
 | `flackyness_reports_ingested_total` | Counter | `project` | Reports successfully ingested (HTTP 201) |
-| `flackyness_report_parse_failures_total` | Counter | — | Ingest requests that failed to parse (Playwright JSON or JUnit XML) |
+| `flackyness_report_parse_failures_total` | Counter | — | Ingest requests that failed to parse (Playwright JSON, JUnit XML or CTRF) |
 | `flackyness_flaky_tests_active` | Gauge | `project` | Currently active flaky tests, computed at scrape time |
 | `flackyness_test_runs_total` | Gauge | `project` | Total ingested test runs, computed at scrape time |
 

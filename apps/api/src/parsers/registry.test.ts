@@ -23,8 +23,8 @@ const stub = (name: string, detect: boolean, report = FAKE_REPORT): ReportParser
 
 describe('ReportParser registry', () => {
   describe('the shipped registry', () => {
-    it('registers JUnit then Playwright, in that order', () => {
-      expect(REPORT_PARSERS.map((p) => p.name)).toEqual(['JUnit', 'Playwright']);
+    it('registers JUnit, Playwright, then CTRF', () => {
+      expect(REPORT_PARSERS.map((p) => p.name)).toEqual(['JUnit', 'Playwright', 'CTRF']);
     });
   });
 

@@ -154,13 +154,13 @@ fi
 # --- 4. Extract this run's failures, partition, render ----------------------
 first_nonspace_char="$(grep -m1 -o '[^[:space:]]' "$REPORT_PATH" 2>/dev/null | head -n1 || true)"
 if [ "$first_nonspace_char" = "<" ]; then
-  warn "'$REPORT_PATH' looks like JUnit XML, not Playwright JSON — skipping the PR comment (upload already completed)."
+  warn "'$REPORT_PATH' looks like JUnit XML, which has no PR comment — skipping the PR comment (upload already completed)."
   exit 0
 fi
 
 partition_json="$(jq -c --argjson quarantine "$quarantine_json" -f "$JQ_SCRIPT" "$REPORT_PATH" 2>/tmp/flackyness-jq-stderr.log)"
 if [ $? -ne 0 ]; then
-  warn "could not parse '$REPORT_PATH' as a Playwright JSON report — skipping the PR comment (upload already completed)."
+  warn "could not parse '$REPORT_PATH' as a Playwright JSON or CTRF report — skipping the PR comment (upload already completed)."
   cat /tmp/flackyness-jq-stderr.log >&2 || true
   exit 0
 fi

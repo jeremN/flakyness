@@ -1,0 +1,68 @@
+{
+  "specVersion": "0.0.0",
+  "reportId": "f85d00ce-6433-43e2-a268-8b60457403e6",
+  "timestamp": "2027-01-02T13:43:59.6946858Z",
+  "reportFormat": "CTRF",
+  "generatedBy": "dotnet-ctrf-json-reporter",
+  "results": {
+    "tool": {
+      "name": "xunit"
+    },
+    "summary": {
+      "tests": 4,
+      "passed": 2,
+      "failed": 1,
+      "pending": 0,
+      "skipped": 0,
+      "other": 1,
+      "start": 1798897422234,
+      "stop": 1798897422759
+    },
+    "tests": [
+      {
+        "name": "Shop.Tests.CartTests.Rows(a: 1)",
+        "status": "passed",
+        "duration": 0,
+        "start": 1798897422666,
+        "stop": 1798897422666,
+        "suite": "CartTests",
+        "rawStatus": "Passed",
+        "filePath": "/w/x/bin/Debug/net10.0/x.dll"
+      },
+      {
+        "name": "Shop.Tests.CartTests.AddsPrices",
+        "status": "passed",
+        "duration": 0,
+        "start": 1798897422668,
+        "stop": 1798897422668,
+        "suite": "CartTests",
+        "rawStatus": "Passed",
+        "filePath": "/w/x/bin/Debug/net10.0/x.dll"
+      },
+      {
+        "name": "Shop.Tests.CartTests.S",
+        "status": "other",
+        "duration": 1,
+        "start": 1798897422667,
+        "stop": 1798897422667,
+        "suite": "CartTests",
+        "message": "no",
+        "rawStatus": "NotExecuted",
+        "filePath": "/w/x/bin/Debug/net10.0/x.dll"
+      },
+      {
+        "name": "Shop.Tests.CartTests.Fails",
+        "status": "failed",
+        "duration": 4,
+        "start": 1798897422640,
+        "stop": 1798897422654,
+        "suite": "CartTests",
+        "message": "Assert.Equal() Failure: Values differ\nExpected: 1\nActual:   2",
+        "trace": "   at Shop.Tests.CartTests.Fails() in /w/x/UnitTest1.cs:line 2\n   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)\n   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)",
+        "line": 2,
+        "rawStatus": "Failed",
+        "filePath": "/w/x/UnitTest1.cs"
+      }
+    ]
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "urls": [
+    "https://jeremn.dev/fr/",
+    "https://jeremn.dev/fr/a-propos/",
+    "https://jeremn.dev/fr/contact/",
+    "https://jeremn.dev/fr/blog/",
+    "https://jeremn.dev/fr/blog/apprendre-go-en-2026/",
+    "https://jeremn.dev/en/"
+  ],
+  "devices": [
+    "mobile",
+    "desktop"
+  ]
+}

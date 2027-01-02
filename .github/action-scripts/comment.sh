@@ -6,8 +6,9 @@
 #
 # Design decision (plans/024-github-action-pr-comments.md): this action
 # reports, it never fails the build. The ONLY exception is a missing
-# required input (api-url / token / project-id), which is a config bug the
-# user must fix, not a Flackyness outage. Every other failure mode (upload
+# required input (api-url, plus token and project-id unless the job has the
+# `id-token: write` permission), which is a config bug the user must fix, not
+# a Flackyness outage. Every other failure mode (upload
 # fails, quarantine lookup fails, report missing, report unparsable, PR
 # comment API fails) prints a `::warning::` and exits 0.
 #
@@ -25,6 +26,8 @@ info() { echo "flackyness: $*"; }
 API_URL="${FLACKYNESS_API_URL:-}"
 TOKEN="${FLACKYNESS_TOKEN:-}"
 PROJECT_ID="${FLACKYNESS_PROJECT_ID:-}"
+PROJECT="${FLACKYNESS_PROJECT:-}"
+OIDC_URL="${ACTIONS_ID_TOKEN_REQUEST_URL:-}"
 REPORT_PATH="${FLACKYNESS_REPORT_PATH:-playwright-report/report.json}"
 DO_COMMENT="${FLACKYNESS_COMMENT:-true}"
 BRANCH="${FLACKYNESS_BRANCH:-main}"
@@ -37,8 +40,15 @@ JQ_SCRIPT="$(dirname "${BASH_SOURCE[0]}")/partition.jq"
 # --- Config validation: the one case allowed to fail the build ------------
 missing=()
 [ -z "$API_URL" ] && missing+=("api-url")
-[ -z "$TOKEN" ] && missing+=("token")
-[ -z "$PROJECT_ID" ] && missing+=("project-id")
+# Without a token, the job proves its identity to the API (see
+# docs/GITHUB_ACTION.md), and the API answers the upload with the project id.
+use_oidc=false
+if [ -z "$TOKEN" ] && [ -n "$OIDC_URL" ]; then
+  use_oidc=true
+else
+  [ -z "$TOKEN" ] && missing+=("token (or the id-token: write permission)")
+  [ -z "$PROJECT_ID" ] && missing+=("project-id")
+fi
 if [ "${#missing[@]}" -gt 0 ]; then
   echo "::error::flackyness: missing required input(s): ${missing[*]}" >&2
   exit 1
@@ -63,6 +73,9 @@ upload_url="${API_URL%/}/api/v1/reports?branch=$(enc "$BRANCH")&commit=$(enc "$C
 if [ -n "$PIPELINE" ]; then
   upload_url="${upload_url}&pipeline=$(enc "$PIPELINE")"
 fi
+if [ "$use_oidc" = true ] && [ -n "$PROJECT" ]; then
+  upload_url="${upload_url}&project=$(enc "$PROJECT")"
+fi
 
 # Wake the API first. A host that puts idle services to sleep can answer the
 # first request with a 502. The upload itself is never retried: the server may
@@ -76,6 +89,18 @@ if ! curl -sS --max-time 30 \
   info "the API did not answer /health — trying the upload anyway."
 fi
 
+# After the wake-up, because this token only lives for a few minutes.
+if [ "$use_oidc" = true ]; then
+  TOKEN="$(curl -sS --max-time 30 --retry 3 \
+    -H "Authorization: Bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" \
+    "${OIDC_URL}&audience=$(enc "${API_URL%/}")" 2>/dev/null | jq -r '.value // empty' 2>/dev/null)"
+  if [ -z "$TOKEN" ]; then
+    warn "GitHub did not give this job an identity token — skipping the upload, not failing the build."
+    exit 0
+  fi
+  echo "::add-mask::$TOKEN"
+fi
+
 upload_body_file="$(mktemp)"
 # The token is passed via a header built from an env var, never interpolated
 # into a logged string, and `set -x` is never used in this script.
@@ -85,13 +110,21 @@ upload_status=$(curl -sS -o "$upload_body_file" -w '%{http_code}' --max-time 120
   -H 'Content-Type: application/json' \
   --data-binary "@${REPORT_PATH}" 2>/tmp/flackyness-upload-stderr.log)
 upload_curl_exit=$?
+upload_error="$(jq -r '.error // empty' "$upload_body_file" 2>/dev/null)"
+if [ -z "$PROJECT_ID" ]; then
+  PROJECT_ID="$(jq -r '.testRun.projectId // empty' "$upload_body_file" 2>/dev/null)"
+fi
 rm -f "$upload_body_file"
 
 if [ $upload_curl_exit -ne 0 ] || [ "${upload_status:0:1}" != "2" ]; then
-  warn "report upload failed (HTTP ${upload_status:-unreachable}) — degrading quietly, not failing the build."
+  warn "report upload failed (HTTP ${upload_status:-unreachable}${upload_error:+: $upload_error}) — degrading quietly, not failing the build."
   exit 0
 fi
 info "report uploaded (HTTP $upload_status)."
+if [ -z "$PROJECT_ID" ]; then
+  warn "the API did not return a project id — skipping the PR comment."
+  exit 0
+fi
 
 # --- 2. Fetch the quarantine list ------------------------------------------
 quarantine_body_file="$(mktemp)"

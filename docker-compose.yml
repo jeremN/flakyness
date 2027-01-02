@@ -44,6 +44,8 @@ services:
       ADMIN_TOKEN: ${ADMIN_TOKEN:?ADMIN_TOKEN environment variable is required}
       READ_TOKEN: ${READ_TOKEN:-}
       AUTO_PRUNE: ${AUTO_PRUNE:-}
+      GITHUB_OIDC_OWNER_IDS: ${GITHUB_OIDC_OWNER_IDS:-}
+      GITHUB_OIDC_AUDIENCE: ${GITHUB_OIDC_AUDIENCE:-}
       # Trusts X-Forwarded-For only from the dashboard container's fixed
       # address below (172.28.0.10) — never the whole 172.28.0.0/16 range: a
       # published port lets Docker's userland proxy present external traffic

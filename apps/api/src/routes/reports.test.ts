@@ -235,7 +235,7 @@ describeWithDb('Reports API Integration Tests', () => {
       expect(body.reconcile).toBeUndefined();
       expect(Object.keys(body).sort()).toEqual(['success', 'testRun']);
       expect(Object.keys(body.testRun).sort()).toEqual(
-        ['branch', 'commit', 'id', 'pipeline', 'project', 'summary'].sort()
+        ['branch', 'commit', 'id', 'pipeline', 'project', 'projectId', 'summary'].sort()
       );
     });
   });

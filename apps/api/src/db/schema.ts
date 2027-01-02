@@ -30,6 +30,11 @@ export const projects = pgTable('projects', {
   // project is visible to global admins only (plan 058).
   teamId: uuid('team_id').references(() => teams.id, { onDelete: 'set null' }),
   tokenHash: varchar('token_hash', { length: 64 }).notNull(), // SHA-256 hash
+  // The GitHub repository allowed to upload without a token
+  // (services/auth/github-oidc.ts): its numeric id, then ':' and the project
+  // name the workflow asked for. NULL for a project that uses its token. Not a
+  // name: renaming the repository or the project must not break the link.
+  githubSource: varchar('github_source', { length: 255 }).unique(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   // Per-project flakiness overrides; NULL means "use DEFAULT_CONFIG".
   flakeThreshold: decimal('flake_threshold', { precision: 5, scale: 4 }),

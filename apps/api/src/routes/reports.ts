@@ -312,6 +312,7 @@ reports.post(
       success: true,
       testRun: {
         id: testRun.id,
+        projectId: project.id,
         project: project.name,
         branch,
         commit,

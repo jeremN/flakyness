@@ -27,6 +27,40 @@ token can never read another project's data.
 
 Tokens are generated per-project and should be stored securely (e.g., GitLab CI/CD variables).
 
+### GitHub Actions without a token
+
+A GitHub Actions job can upload reports and audits without a project token. It
+proves which repository it runs in with an
+[identity token signed by GitHub](https://docs.github.com/en/actions/reference/security/oidc),
+sent as the Bearer token. Nothing to create beforehand: the first upload of a
+repository creates its project. Off by default. To turn it on, set both on the API:
+
+| Variable | Value |
+|---|---|
+| `GITHUB_OIDC_OWNER_IDS` | Numeric ids of the accounts whose repositories may upload, separated by commas (`https://api.github.com/users/<name>` shows it). Every repository of these accounts can create projects. |
+| `GITHUB_OIDC_AUDIENCE` | The public URL of this API. The workflow must ask for a token with this audience. The GitHub Action and the auditor do it with their API URL, so use the same one. |
+
+- The project takes the name of the repository. `?project=<name>` on
+  `POST /reports` and `POST /audits` gives a repository several projects (1 to
+  100 letters, digits, spaces, dots, hyphens or underscores).
+- A project belongs to the repository that created it. Another repository can't
+  write to it, and renaming the repository or the project keeps the link.
+- A project created with a token is never adopted: the same name gives `409`.
+- The identity token also reads the repository's own projects where a project
+  token would.
+- New projects have no team, so only global admins see them until one is set.
+
+Any workflow of an allowed repository that has `id-token: write` can upload,
+including a pull request from a branch of that repository. Same exposure as a
+repository secret.
+
+| Status | Meaning |
+|---|---|
+| `401` | Invalid or expired token, or another audience |
+| `403` | The owner of the repository is not allowed |
+| `409` | The name belongs to another project |
+| `503` | The API could not read GitHub's public keys |
+
 ---
 
 ## Authentication (user accounts)
@@ -970,7 +1004,8 @@ empty series.
 POST /api/v1/reports?branch=main&commit=abc123&pipeline=12345
 ```
 
-The target project is identified by the Bearer token — there is no `project` parameter.
+The target project is identified by the Bearer token. `project` is only read for an
+upload [from GitHub Actions without a token](#github-actions-without-a-token).
 
 **Headers:**
 ```http
@@ -1046,6 +1081,7 @@ Reports over 50,000 `<testcase>` elements are rejected with a `400`.
   "success": true,
   "testRun": {
     "id": "uuid",
+    "projectId": "uuid",
     "project": "my-project",
     "branch": "main",
     "commit": "abc123",
@@ -1191,7 +1227,7 @@ limiter instance, the same **60 requests/minute per token** budget as
 {
   "success": true,
   "auditRun": {
-    "id": "…", "project": "my-app", "branch": "main", "commit": "abc123", "pipeline": "12345",
+    "id": "…", "projectId": "…", "project": "my-app", "branch": "main", "commit": "abc123", "pipeline": "12345",
     "summary": { "pages": 2, "failedPages": 1, "checks": 3, "scores": { "a11y": 0.93, "seo": 1, "perf": 0.78 } }
   },
   "previousRunId": "…",

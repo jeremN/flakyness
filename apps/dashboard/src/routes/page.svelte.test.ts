@@ -162,4 +162,19 @@ describe('+page (overview)', () => {
     });
     await expect.element(page.getByRole('link', { name: /Accessibility 93 SEO 100/ })).toHaveAttribute('href', '/audits/a1?project=p1');
   });
+
+  it('shows the latest audit of a project that has no test report', async () => {
+    await show({
+      health: health({ lastRunAt: null, totalTests: 0 }), recentRuns: [],
+      latestAudit: {
+        id: 'a1', branch: 'main', createdAt: '2026-07-10T11:00:00Z', pageCount: 12, failedPages: 0,
+        scores: { a11y: 1, seo: 0.99, perf: 0.5 },
+      },
+    });
+    await expect.element(page.getByText('On main, 1 h ago. 12 page loads.')).toBeInTheDocument();
+    await expect.element(page.getByRole('link', { name: 'See this audit' })).toHaveAttribute('href', '/audits/a1?project=p1');
+    await expect.element(page.getByText('Waiting for the first report')).not.toBeVisible();
+    await page.getByText(/How to send one/).click();
+    await expect.element(page.getByText('Waiting for the first report')).toBeVisible();
+  });
 });

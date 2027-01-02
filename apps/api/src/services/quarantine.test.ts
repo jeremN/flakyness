@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { resolveQuarantineConfig, DEFAULT_QUARANTINE } from './quarantine';
 
 const base = {
-  flakeThreshold: null, windowDays: null, minRuns: null,
+  defaultBranch: null, flakeThreshold: null, windowDays: null, minRuns: null,
   autoQuarantineEnabled: false, quarantineThreshold: null, quarantineMinRuns: null, quarantineTtlDays: null,
 };
 

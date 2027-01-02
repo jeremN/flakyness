@@ -1,7 +1,8 @@
-import { and, eq, lt, gt, sql } from 'drizzle-orm';
+import { and, eq, gt, lt, ne, sql } from 'drizzle-orm';
 import { db, flakyTests, testResults, testRuns, quarantineEvents, quarantineRules } from '../db';
 import { resolveProjectConfig, type ProjectFlakinessOverrides } from './flakiness';
-import { evaluateRules, type EvalRule, type RuleDecision, type TestSliceResult } from './rules';
+import { evaluateRules, type EvalRule, type RuleDecision } from './rules';
+import { DEFAULT_BRANCH, judgeTest } from './verdict';
 import { streamHistories } from './window';
 
 export interface QuarantineConfig {
@@ -19,6 +20,7 @@ export interface ProjectQuarantineOverrides extends ProjectFlakinessOverrides {
   quarantineThreshold: string | null; // drizzle decimal -> string
   quarantineMinRuns: number | null;
   quarantineTtlDays: number | null;
+  defaultBranch: string | null;
 }
 
 /** Merge stored overrides (NULL = unset) over defaults. minRuns falls back to
@@ -57,16 +59,9 @@ export async function reconcileQuarantine(
 ): Promise<QuarantineTransition[]> {
   const cfg = resolveQuarantineConfig(project);
   const now = new Date();
-  const rules = cfg.enabled
-    ? await db
-        .select()
-        .from(quarantineRules)
-        .where(and(eq(quarantineRules.projectId, projectId), eq(quarantineRules.enabled, true)))
-        .orderBy(quarantineRules.position)
-    : [];
-  // Reads every result of the window, so before the transaction: nothing it
+  // Reads the results of the window, so before the transaction: nothing it
   // writes changes the outcome.
-  const judged = rules.length > 0 ? await judgeByRules(projectId, project, rules, now) : null;
+  const judged = cfg.enabled ? await judgeCandidates(projectId, project, cfg, now) : null;
 
   // One transaction for every status write AND the audit rows (backlog #16).
   // A failed quarantine_events insert used to leave a transition with no
@@ -95,13 +90,7 @@ export async function reconcileQuarantine(
     // Phase 2 (DETECT) already ran in updateFlakyTests before this call.
 
     // Phase 3: PROMOTE — only when enabled.
-    if (cfg.enabled) {
-      if (judged) {
-        await promoteWithRules(tx, projectId, cfg, judged, now, transitions);
-      } else {
-        await promoteLegacy(tx, projectId, cfg, now, transitions); // plan-051 path, unchanged
-      }
-    }
+    if (judged) await promote(tx, projectId, cfg, judged, now, transitions);
 
     // Audit: one row per transition.
     if (transitions.length > 0) {
@@ -125,27 +114,6 @@ export async function reconcileQuarantine(
   });
 }
 
-/**
- * The plan-051 single-threshold promotion, unchanged: fetch active rows,
- * apply the (numeric) flakeRate>=threshold filter in JS (avoids a Postgres
- * `numeric >= text` operator-resolution pitfall), then delegate the per-row
- * decision to `legacyThresholdDecision`.
- */
-async function promoteLegacy(
-  tx: Tx,
-  projectId: string,
-  cfg: QuarantineConfig,
-  now: Date,
-  transitions: QuarantineTransition[],
-): Promise<void> {
-  const activeRows = await tx.select().from(flakyTests)
-    .where(and(eq(flakyTests.projectId, projectId), eq(flakyTests.status, 'active')));
-  for (const active of activeRows) {
-    const t = await legacyThresholdDecision(tx, projectId, active, cfg, now);
-    if (t) transitions.push(t);
-  }
-}
-
 const DAY = 86_400_000;
 
 /** Reduce a stored rule row to the engine's numeric shape. A rule with no
@@ -162,73 +130,100 @@ function toEvalRule(row: typeof quarantineRules.$inferSelect, defaultWindowDays:
   };
 }
 
-/** What the rules say about one test, and the numbers stored with its mute. */
-interface JudgedByRules {
+/** What is known about a test that could be quarantined. */
+interface Candidate {
+  /** `no-match` when no rule owns the test, or the project has none. */
   decision: RuleDecision;
+  /**
+   * The verdict says "flaky". The flake rate alone cannot: a test that fails on
+   * every run has a rate of 100%, and muting it would hide a real failure.
+   */
+  unstable: boolean;
   testFile: string | null;
   totalRuns: number;
   flakeRate: number;
 }
 
-/** Every test of the window against the rules, one test in memory at a time. */
-async function judgeByRules(
+/**
+ * The tests to consider, by name. A rule can apply to any test of the window,
+ * and the project's threshold only to those already detected as flaky.
+ */
+async function judgeCandidates(
   projectId: string,
   project: ProjectQuarantineOverrides,
-  ruleRows: (typeof quarantineRules.$inferSelect)[],
+  cfg: QuarantineConfig,
   now: Date
-): Promise<Map<string, JudgedByRules>> {
+): Promise<Map<string, Candidate>> {
+  const ruleRows = await db
+    .select()
+    .from(quarantineRules)
+    .where(and(eq(quarantineRules.projectId, projectId), eq(quarantineRules.enabled, true)))
+    .orderBy(quarantineRules.position);
   const flakiness = resolveProjectConfig(project);
+  const verdictConfig = { ...flakiness, defaultBranch: project.defaultBranch ?? DEFAULT_BRANCH };
+  const verdictStart = new Date(now.getTime() - flakiness.windowDays * DAY);
   const rules = ruleRows.map((row) => toEvalRule(row, flakiness.windowDays));
-  // Evaluation window = widest effective rule window (null → project → global 14), capped 90.
-  const windowDays = Math.min(90, Math.max(...rules.map((r) => r.windowDays ?? flakiness.windowDays)));
+  // The widest window that a rule or the verdict reads, capped at 90 days.
+  const windowDays = Math.min(90, Math.max(flakiness.windowDays, ...rules.map((r) => r.windowDays ?? 0)));
   const start = new Date(now.getTime() - windowDays * DAY);
+  const testNames = rules.length > 0 ? undefined : await activeAbove(projectId, cfg.threshold);
 
-  const judged = new Map<string, JudgedByRules>();
-  for await (const { testName, testFile, rows } of streamHistories(projectId, start, { selectors: true })) {
-    judged.set(testName, {
+  const candidates = new Map<string, Candidate>();
+  for await (const { testName, testFile, rows } of streamHistories(projectId, start, { selectors: true, testNames })) {
+    const ran = rows.filter((row) => row.status !== 'skipped');
+    const problems = ran.filter((row) => row.status !== 'passed').length;
+    candidates.set(testName, {
       decision: evaluateRules(rules, rows, now),
+      unstable: judgeTest(rows.filter((row) => row.createdAt >= verdictStart), verdictConfig)?.verdict === 'flaky',
       testFile,
-      totalRuns: rows.length,
-      flakeRate: sliceFlakeRate(rows),
+      totalRuns: ran.length,
+      flakeRate: ran.length > 0 ? problems / ran.length : 0,
     });
   }
-  return judged;
+  return candidates;
 }
 
-async function promoteWithRules(
+/** Compared in JS: Postgres has no `numeric >= text`. */
+async function activeAbove(projectId: string, threshold: number): Promise<string[]> {
+  const rows = await db
+    .select({ testName: flakyTests.testName, flakeRate: flakyTests.flakeRate })
+    .from(flakyTests)
+    .where(and(eq(flakyTests.projectId, projectId), eq(flakyTests.status, 'active')));
+  return rows.filter((row) => Number(row.flakeRate ?? 0) >= threshold).map((row) => row.testName);
+}
+
+async function promote(
   tx: Tx,
   projectId: string,
   cfg: QuarantineConfig,
-  judged: ReadonlyMap<string, JudgedByRules>,
+  candidates: ReadonlyMap<string, Candidate>,
   now: Date,
   transitions: QuarantineTransition[],
 ): Promise<void> {
-  // ALL flaky_tests rows for the project: active rows drive the no-match legacy
-  // fallback; ignored rows let us leave MANUAL mutes untouched — they are
+  // ALL flaky_tests rows for the project: active rows drive the project
+  // threshold; ignored rows let us leave MANUAL mutes untouched — they are
   // indefinite and must never become an auto mute (which the Release phase would
   // later auto-release).
   const allRows = await tx.select().from(flakyTests).where(eq(flakyTests.projectId, projectId));
   const rowByName = new Map(allRows.map((r) => [r.testName, r]));
-  const candidateNames = new Set<string>([...judged.keys(), ...allRows.filter((r) => r.status === 'active').map((r) => r.testName)]);
 
-  for (const testName of candidateNames) {
-    const entry = judged.get(testName);
+  for (const [testName, { decision, unstable, testFile, totalRuns, flakeRate }] of candidates) {
     const existing = rowByName.get(testName);
-    // No result in the window: no rule can match it.
-    const decision: RuleDecision = entry?.decision ?? { kind: 'no-match' };
 
-    if (entry && decision.kind === 'quarantine') {
+    if (decision.kind === 'quarantine') {
+      // A `consecutive` rule names failing tests on purpose. A flake rate is
+      // about unstable ones only.
+      if (decision.conditionType === 'flake_rate' && !unstable) continue;
       if (existing?.status === 'ignored') continue; // already quarantined (auto — Release owns its TTL) or manually muted (immune); never re-enter
       const active = existing?.status === 'active' ? existing : undefined;
       const ttlDays = decision.ttlDays ?? cfg.ttlDays;
       // Clean slate only applies to a previously-released row.
       if (active?.quarantineReleasedAt && !(await hasFreshRuns(tx, projectId, testName, active.quarantineReleasedAt, cfg.minRuns))) continue;
       const expiresAt = new Date(now.getTime() + ttlDays * DAY);
-      const { flakeRate } = entry;
       await tx.insert(flakyTests).values({
-          projectId, testName, testFile: entry.testFile ?? active?.testFile ?? null,
+          projectId, testName, testFile: testFile ?? active?.testFile ?? null,
           firstDetected: active?.firstDetected ?? now, lastSeen: now,
-          flakeCount: 0, totalRuns: entry.totalRuns,
+          flakeCount: 0, totalRuns,
           flakeRate: flakeRate.toFixed(4), status: 'ignored', muteSource: 'auto', quarantineExpiresAt: expiresAt,
         })
         .onConflictDoUpdate({
@@ -237,11 +232,10 @@ async function promoteWithRules(
         });
       transitions.push({ testName, event: 'entered', flakeRate, expiresAt, ruleId: decision.ruleId });
     } else if (decision.kind === 'no-match') {
-      // No rule owns this test → the exact plan-051 project-threshold decision,
-      // via the same helper promoteLegacy uses (single source of truth).
+      // No rule owns this test → the project threshold.
       const active = existing?.status === 'active' ? existing : undefined;
-      if (!active) continue;
-      const t = await legacyThresholdDecision(tx, projectId, active, cfg, now);
+      if (!active || !unstable) continue;
+      const t = await thresholdDecision(tx, projectId, active, cfg, now);
       if (t) transitions.push(t);
     }
     // exempt / leave → no promotion.
@@ -251,10 +245,9 @@ async function promoteWithRules(
 /**
  * The plan-051 single-threshold decision for ONE active flaky_tests row.
  * Returns the transition (and applies the mute) if the row crosses the project
- * threshold and clears the clean-slate guard, else null. Shared by the legacy
- * path and the rule path's no-match fallback so the two never diverge.
+ * threshold and clears the clean-slate guard, else null.
  */
-async function legacyThresholdDecision(
+async function thresholdDecision(
   tx: Tx,
   projectId: string,
   active: typeof flakyTests.$inferSelect,
@@ -274,15 +267,10 @@ async function legacyThresholdDecision(
   return { testName: active.testName, event: 'entered', flakeRate: active.flakeRate ? Number(active.flakeRate) : null, expiresAt, ruleId: null };
 }
 
-function sliceFlakeRate(results: TestSliceResult[]): number {
-  if (results.length === 0) return 0;
-  const bad = results.filter((r) => r.status === 'failed' || r.status === 'flaky').length;
-  return bad / results.length;
-}
-
+/** Skipped results do not count: CI skips a muted test, which proves nothing. */
 async function hasFreshRuns(tx: Tx, projectId: string, testName: string, since: Date, minRuns: number): Promise<boolean> {
   const [{ count }] = await tx.select({ count: sql<number>`count(*)` })
     .from(testResults).innerJoin(testRuns, eq(testResults.testRunId, testRuns.id))
-    .where(and(eq(testRuns.projectId, projectId), eq(testResults.testName, testName), gt(testResults.createdAt, since)));
+    .where(and(eq(testRuns.projectId, projectId), eq(testResults.testName, testName), ne(testResults.status, 'skipped'), gt(testResults.createdAt, since)));
   return Number(count) >= minRuns;
 }

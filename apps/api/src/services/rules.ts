@@ -25,7 +25,7 @@ export interface TestSliceResult {
 }
 
 export type RuleDecision =
-  | { kind: 'quarantine'; ruleId: string; ttlDays: number | null }
+  | { kind: 'quarantine'; ruleId: string; conditionType: EvalRule['conditionType']; ttlDays: number | null }
   | { kind: 'exempt'; ruleId: string }
   | { kind: 'leave'; ruleId: string }   // a quarantine rule owns it but its condition did not fire
   | { kind: 'no-match' };
@@ -33,39 +33,61 @@ export type RuleDecision =
 const DAY = 86_400_000;
 
 /**
- * Translate a glob (`*` within a path segment, `**` across segments, `?` one
- * char; every other char literal) into an anchored full-string RegExp. No
- * dependency — the grammar is tiny and validated at write time.
+ * Match `text` as a whole against a glob: `*` within a path segment, `**` across
+ * segments, `?` one character except `/`, every other character itself.
+ *
+ * Follows every position of the glob the text read so far can lead to, so the
+ * time is at most glob length x text length. A regular expression with several
+ * `**` tries every way to split the text instead, which takes seconds.
  */
-export function globToRegExp(glob: string): RegExp {
-  let re = '';
+export function matchesGlob(glob: string, text: string): boolean {
+  type Token = { kind: 'any' | 'segment' | 'one' } | { kind: 'char'; char: string };
+  const tokens: Token[] = [];
   for (let i = 0; i < glob.length; i++) {
-    const ch = glob[i];
-    if (ch === '*') {
-      if (glob[i + 1] === '*') { re += '.*'; i++; }   // ** → across segments
-      else re += '[^/]*';                              // *  → within a segment
-    } else if (ch === '?') {
-      re += '[^/]';
-    } else {
-      re += ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); // escape regex metachars
-    }
+    if (glob[i] === '*' && glob[i + 1] === '*') {
+      tokens.push({ kind: 'any' });
+      i++;
+    } else if (glob[i] === '*') tokens.push({ kind: 'segment' });
+    else if (glob[i] === '?') tokens.push({ kind: 'one' });
+    else tokens.push({ kind: 'char', char: glob[i] });
   }
-  return new RegExp(`^${re}$`);
+
+  // `reached[i]`: the text so far matches the first `i` tokens.
+  const none = [false, ...tokens.map(() => false)];
+  let reached = none.with(0, true);
+  const skipStars = (state: boolean[]) => {
+    tokens.forEach(({ kind }, i) => {
+      if (state[i] && (kind === 'any' || kind === 'segment')) state[i + 1] = true;
+    });
+  };
+  skipStars(reached);
+  for (const char of text.split('')) {
+    const next = [...none];
+    tokens.forEach((token, i) => {
+      if (!reached[i]) return;
+      if (token.kind === 'any' || (token.kind === 'segment' && char !== '/')) next[i] = true;
+      else if ((token.kind === 'one' && char !== '/') || (token.kind === 'char' && token.char === char)) next[i + 1] = true;
+    });
+    skipStars(next);
+    reached = next;
+  }
+  return reached[tokens.length];
 }
 
 /** Does one result fall inside a rule's selector slice? */
 function resultMatchesSelectors(rule: EvalRule, res: TestSliceResult): boolean {
-  if (rule.selectorBranch !== null && !globToRegExp(rule.selectorBranch).test(res.branch)) return false;
-  if (rule.selectorFile !== null && !globToRegExp(rule.selectorFile).test(res.testFile ?? '')) return false;
+  if (rule.selectorBranch !== null && !matchesGlob(rule.selectorBranch, res.branch)) return false;
+  if (rule.selectorFile !== null && !matchesGlob(rule.selectorFile, res.testFile ?? '')) return false;
   if (rule.selectorTag !== null && !res.tags.includes(rule.selectorTag)) return false;
   return true;
 }
 
 function flakeRateFires(rule: EvalRule, slice: TestSliceResult[]): boolean {
-  const total = slice.length;
-  if (total < (rule.minRuns ?? 1)) return false;
-  const bad = slice.filter((r) => r.status === 'failed' || r.status === 'flaky').length;
-  return bad / total >= (rule.flakeThreshold ?? 1);
+  // A skipped test did not run, so it says nothing about the rate.
+  const ran = slice.filter((r) => r.status !== 'skipped');
+  if (ran.length < Math.max(rule.minRuns ?? 1, 1)) return false;
+  const bad = ran.filter((r) => r.status === 'failed' || r.status === 'flaky').length;
+  return bad / ran.length >= (rule.flakeThreshold ?? 1);
 }
 
 function consecutiveFires(rule: EvalRule, slice: TestSliceResult[]): boolean {
@@ -102,7 +124,7 @@ export function evaluateRules(rules: EvalRule[], results: TestSliceResult[], now
       ? consecutiveFires(rule, slice)
       : flakeRateFires(rule, slice);
     return fires
-      ? { kind: 'quarantine', ruleId: rule.id, ttlDays: rule.ttlDays }
+      ? { kind: 'quarantine', ruleId: rule.id, conditionType: rule.conditionType ?? 'flake_rate', ttlDays: rule.ttlDays }
       : { kind: 'leave', ruleId: rule.id };
   }
   return { kind: 'no-match' };

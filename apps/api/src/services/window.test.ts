@@ -55,6 +55,12 @@ describe.skipIf(!process.env.DATABASE_URL)('streamHistories', () => {
     expect(rows.map((r) => [r.testFile, r.tags]).sort()).toEqual([['after.ts', []], ['before.ts', ['@slow']]]);
   });
 
+  it('reads only the tests asked for, whatever their names hold', async () => {
+    const names = ['quote " › \\ é', 'unknown'];
+    expect([...(await collect(streamHistories(projectId, at(1), { testNames: names }))).keys()]).toEqual([names[0]]);
+    expect((await collect(streamHistories(projectId, at(1), { testNames: [] }))).size).toBe(0);
+  });
+
   it('can be left early, and is empty for a project without runs', async () => {
     for await (const history of streamHistories(projectId, at(1))) {
       expect(history.rows.length).toBeGreaterThan(0);

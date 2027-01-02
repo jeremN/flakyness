@@ -516,7 +516,9 @@ conflated:
   deliberately does **not** offer a way to skip it automatically. Silently
   skipping a test nobody has signed off on could hide a real regression.
 
-`grepInvert` is a ready-to-use Playwright `--grep-invert` regex built from
+`grepInvert` is a ready-to-use Playwright `--grep-invert` regex. It follows the
+line Playwright compares it with (project, file, titles and tags), so a muted
+test is skipped in its own file only. It is built from
 **`muted` tests only** — it never includes `flaky` (auto-detected) tests.
 It is `""` (empty string) when there are no muted tests — not `null`, and
 not a regex that matches everything. **Always check for an empty string
@@ -543,7 +545,7 @@ quarantined tests has a bigger problem than pagination).
   "flaky": [
     { "testName": "checkout retries under load", "testFile": "tests/checkout.spec.ts", "flakeRate": "0.1100", "lastSeen": "2024-12-11T00:00:00.000Z" }
   ],
-  "grepInvert": "^(?:flaky\\ login\\ test)$",
+  "grepInvert": "(?:^|\\s)tests[\\\\/]auth\\.spec\\.ts(?: @\\S+)* flaky login test(?: @\\S+)*$",
   "truncated": false
 }
 ```
@@ -775,8 +777,9 @@ resolved config (default `3`).
 ##### Health verdict
 
 `flakeRate` counts every failure, on any branch, so a test that fails on every
-run reads as 100% flaky. `verdict` tells the two cases apart. It is a preview:
-it does not change `isFlaky`, `flaky_tests`, quarantine or notifications.
+run reads as 100% flaky. `verdict` tells the two cases apart. It does not change
+`isFlaky`, `flaky_tests` or their notifications, but auto-quarantine only mutes
+a test whose verdict is `flaky`, unless a `consecutive` rule asks for it.
 
 The first matching row wins:
 
@@ -1826,7 +1829,7 @@ project). At least one field is required.
 | `webhookKind` | `"slack"` \| `"generic"` \| null | — | Explicit payload-format override for `webhookUrl`. `null` (default) auto-detects from the URL host (`hooks.slack.com` → Slack format, else generic). Set to `"slack"` for a self-hosted **Mattermost** URL, which accepts Slack's payload but isn't on `hooks.slack.com`. See **Channel selection** under [Flaky-Test Transition Webhooks](#flaky-test-transition-webhooks). |
 | `retentionDays` | integer \| null | `[1, 3650]` | Days of `test_runs` history to keep — see [Prune Project Data](#prune-project-data). `null` (the default) means **keep forever**; no global default exists. |
 | `autoQuarantineEnabled` | boolean | — | Turns auto-quarantine on/off for this project. Defaults to `false` (opt-in; current behavior unchanged). |
-| `quarantineThreshold` | number \| null | `[0, 1]` | Flake-rate threshold above which a test is auto-quarantined. `null` resets to the default (`0.20`). Must be **>= the resolved `flakeThreshold`** (this request's, if it sets one, else the stored/default value) — a quarantine bar below the detection bar is rejected with `400`. |
+| `quarantineThreshold` | number \| null | `[0, 1]` | Flake rate from which a test is auto-quarantined, if its [health verdict](#health-verdict) is `flaky`. A test that fails on every run is never muted this way. `null` resets to the default (`0.20`). Must be **>= the resolved `flakeThreshold`** (this request's, if it sets one, else the stored/default value) — a quarantine bar below the detection bar is rejected with `400`. |
 | `quarantineMinRuns` | integer \| null | `[1, 100]` | Minimum number of runs required before a test is (re-)quarantined. `null` resets to the resolved `minRuns`. |
 | `quarantineTtlDays` | integer \| null | `[1, 365]` | Mandatory TTL of an auto-quarantine, in days. `null` resets to the default (`7`). |
 | `teamId` | string (uuid) \| null | — | Reassigns the project to another [team](#team--membership), or `null` to unassign it. Must reference an existing team (checked before the update — see error responses below). **Global admin only** — a `team_admin` session gets `403` even for a project they can otherwise fully manage, because reassigning (or orphaning) a project can grant another team read access, or make it invisible to everyone but a global admin. |
@@ -2181,10 +2184,10 @@ otherwise it falls back unchanged to the legacy single-threshold behavior.
 | `selectorTag` | string \| null | max 255 chars | Exact tag membership (the test must carry this tag). `null` matches any tags. |
 | `action` | `"quarantine"` \| `"exempt"` | — | `"quarantine"`: mute the test when its condition fires. `"exempt"`: never auto-mute the test, unconditionally — no `conditionType`/threshold fields allowed. |
 | `conditionType` | `"flake_rate"` \| `"consecutive"` \| null | — | Required (non-null) for `action: "quarantine"`; must be `null` for `action: "exempt"`. |
-| `flakeThreshold` | number \| null | `[0, 1]` | Required when `conditionType: "flake_rate"`. Flake-rate bar within the rule's evaluation window. |
+| `flakeThreshold` | number \| null | `[0, 1]` | Required when `conditionType: "flake_rate"`. Flake-rate bar within the rule's evaluation window, skipped results left out. The test must also have the `flaky` [health verdict](#health-verdict): a test that fails on every run is broken, not unstable. |
 | `minRuns` | integer \| null | `[1, 100]` | Minimum runs in-window before a `flake_rate` condition can fire. |
 | `windowDays` | integer \| null | `[1, 90]` | Evaluation window for `flake_rate`. |
-| `consecutiveFailures` | integer \| null | `[1, 100]` | Required when `conditionType: "consecutive"`. Consecutive-failure streak (newest-first) needed to fire. |
+| `consecutiveFailures` | integer \| null | `[1, 100]` | Required when `conditionType: "consecutive"`. Consecutive-failure streak (newest-first) needed to fire. The only condition that mutes a test which fails on every run. |
 | `ttlDays` | integer \| null | `[1, 365]` | TTL applied to a quarantine entered via this rule. |
 
 A rule's selectors are `AND`ed together (all non-null selectors must match);

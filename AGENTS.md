@@ -127,7 +127,7 @@ SvelteKit dashboard. Deep context: `.agent/CONTEXT.md`. API contract:
   `'manual'` / `NULL` = human mute, **indefinite and immune to
   auto-release**. `buildGrepInvert()` still derives from `ignored` (muted)
   rows only — auto-quarantine adds a machine *writer* of `ignored`, it does
-  NOT add `active`/`flaky` to `grepInvert`, so the `projects.ts:191-193`
+  NOT add `active`/`flaky` to `grepInvert`, so that
   invariant holds. Threshold comparison is done in JS (fetch active rows,
   compare `Number(flakeRate)`) to dodge Postgres `numeric >= text`.
 - **The dashboard authenticates users, not a shared password (plan 059).**
@@ -331,12 +331,16 @@ SvelteKit dashboard. Deep context: `.agent/CONTEXT.md`. API contract:
   is defined once in `services/audit-store.ts` (same project **and branch**).
   Ingest and read both go through those two modules. Don't re-derive either
   in a route.
-- **The health verdict is a preview; the flake rate still drives everything.**
-  `services/verdict.ts` separates flaky from broken and is exposed only by
-  `GET /projects/:id/analysis`. `flaky_tests`, quarantine and notifications
-  still use `computeFlakiness`, which calls an always-failing test 100% flaky
-  (pinned by a test). "Broken" is judged on `projects.default_branch`
-  (NULL = `main`).
+- **The flake rate detects, the health verdict decides who gets muted.**
+  `computeFlakiness` calls an always-failing test 100% flaky (pinned by a test),
+  and `flaky_tests` and notifications follow it. Auto-quarantine also asks
+  `judgeTest` (`services/verdict.ts`) for a `flaky` verdict, so that it never
+  hides a broken test. Only a `consecutive` rule mutes a failing test, because it
+  asks for exactly that. "Broken" is judged on `projects.default_branch` (NULL =
+  `main`).
+- **`grepInvert` must match the line Playwright builds, not the test name**
+  (`services/grep-invert.ts`). Its test runs the real Playwright on
+  `fixtures/playwright-grep`: a test on the shape of the regex proves nothing.
 - **"Missing" compares runs of the same suite, never the latest run.** One
   project sends several suites at different paces (Consonus: browser tests on
   each push, 20,000 Vitest tests once a night), and a run does not say which

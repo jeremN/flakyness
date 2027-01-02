@@ -529,6 +529,7 @@ describeWithDb('Tests API Integration Tests', () => {
         quarantineThreshold: '0.2000',
         quarantineMinRuns: 3,
         quarantineTtlDays: 7,
+        defaultBranch: null,
         flakeThreshold: null,
         windowDays: null,
         minRuns: null,

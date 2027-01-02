@@ -10,14 +10,15 @@ const createdProjectIds: string[] = [];
 
 describeWithDb('reconcileQuarantine', () => {
   let projectId: string;
-  const enabled = { autoQuarantineEnabled: true, quarantineThreshold: '0.2000', quarantineMinRuns: 3, quarantineTtlDays: 7, flakeThreshold: null, windowDays: null, minRuns: null };
+  const enabled = { autoQuarantineEnabled: true, quarantineThreshold: '0.2000', quarantineMinRuns: 3, quarantineTtlDays: 7, defaultBranch: null, flakeThreshold: null, windowDays: null, minRuns: null };
 
   const seedFlaky = (over: Partial<typeof flakyTests.$inferInsert>) =>
     db.insert(flakyTests).values({ projectId, testName: 't', status: 'active', flakeRate: '0.5000', totalRuns: 10, ...over }).returning().then(r => r[0]);
-  // Insert `n` test_results for `name` at `when` (via a throwaway run).
-  const seedRuns = async (name: string, n: number, when: Date) => {
+  // Insert `n` test_results for `name` at `when`, all on one commit. Passes and
+  // failures alternate by default, which is what makes a test unstable.
+  const seedRuns = async (name: string, n: number, when: Date, statuses = ['passed', 'failed']) => {
     const [run] = await db.insert(testRuns).values({ projectId, branch: 'main', commitSha: 'a'.repeat(40), createdAt: when }).returning();
-    await db.insert(testResults).values(Array.from({ length: n }, () => ({ testRunId: run.id, testName: name, status: 'failed' as const, createdAt: when })));
+    await db.insert(testResults).values(Array.from({ length: n }, (_, i) => ({ testRunId: run.id, testName: name, status: statuses[i % statuses.length], createdAt: when })));
   };
   const project = (over = {}) => ({ ...enabled, ...over });
 
@@ -34,6 +35,7 @@ describeWithDb('reconcileQuarantine', () => {
 
   it('promotes an active test at/above the quarantine threshold when enabled', async () => {
     await seedFlaky({ flakeRate: '0.5000', totalRuns: 10 });
+    await seedRuns('t', 4, new Date());
     const out = await reconcileQuarantine(projectId, project());
     expect(out).toEqual([expect.objectContaining({ testName: 't', event: 'entered' })]);
     const [row] = await db.select().from(flakyTests).where(eq(flakyTests.projectId, projectId));
@@ -47,8 +49,28 @@ describeWithDb('reconcileQuarantine', () => {
     expect(events.map(e => e.event)).toEqual(['entered']);
   });
 
+  it('never hides a test that fails on every run, however high its flake rate', async () => {
+    await seedFlaky({ flakeRate: '1.0000' });
+    await seedRuns('t', 5, new Date(), ['failed']);
+    expect(await reconcileQuarantine(projectId, project())).toEqual([]);
+    const [row] = await db.select().from(flakyTests).where(eq(flakyTests.projectId, projectId));
+    expect(row.status).toBe('active');
+  });
+
+  it('judges the failures on the default branch of the project', async () => {
+    // Unstable long ago, then failing every time where it counts.
+    await seedFlaky({ flakeRate: '0.8000' });
+    await seedRuns('t', 2, new Date(Date.now() - 3_600_000));
+    await seedRuns('t', 3, new Date(), ['failed']);
+    expect(await reconcileQuarantine(projectId, project())).toEqual([]);
+    // Nothing is known about `develop`, so what is left is the instability.
+    const out = await reconcileQuarantine(projectId, project({ defaultBranch: 'develop' }));
+    expect(out).toEqual([expect.objectContaining({ event: 'entered' })]);
+  });
+
   it('does NOT promote when the project is not opted in (default-off)', async () => {
     await seedFlaky({ flakeRate: '0.9000' });
+    await seedRuns('t', 4, new Date());
     const out = await reconcileQuarantine(projectId, project({ autoQuarantineEnabled: false }));
     expect(out).toEqual([]);
     const [row] = await db.select().from(flakyTests).where(eq(flakyTests.projectId, projectId));
@@ -56,6 +78,7 @@ describeWithDb('reconcileQuarantine', () => {
   });
 
   it('leaves a test in the reported-only band (flake<quarantineThreshold) active', async () => {
+    await seedRuns('t', 4, new Date());
     await seedFlaky({ flakeRate: '0.1000' }); // above 0.05 detect, below 0.20 quarantine
     const out = await reconcileQuarantine(projectId, project());
     expect(out).toEqual([]);
@@ -89,6 +112,8 @@ describeWithDb('reconcileQuarantine', () => {
     await seedFlaky({ status: 'active', flakeRate: '0.9000', totalRuns: 20, quarantineReleasedAt: released });
     // 2 fresh runs (< minRuns 3) after release
     await seedRuns('t', 2, new Date(released.getTime() + 1000));
+    // Skipped results are not runs.
+    await seedRuns('t', 5, new Date(released.getTime() + 1000), ['skipped']);
     const out = await reconcileQuarantine(projectId, project());
     expect(out).toEqual([]); // still high flakeRate, but not enough fresh runs
     expect((await db.select().from(flakyTests).where(eq(flakyTests.projectId, projectId)))[0].status).toBe('active');

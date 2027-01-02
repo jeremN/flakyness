@@ -5,9 +5,9 @@
 // failure on a work-in-progress branch counts the same as one on main. This
 // module answers a different question: is the test unstable, or is it broken?
 //
-// It is reported NEXT TO the flake rate by `GET /projects/:id/analysis` so the
-// two can be compared. It does not feed `flaky_tests`, quarantine or
-// notifications.
+// It is reported next to the flake rate by `GET /projects/:id/analysis`, and
+// auto-quarantine mutes a test only if it is `flaky` here. It does not feed
+// `flaky_tests`, which follows the flake rate.
 
 /** Branch whose history decides "broken" when a project sets none. */
 export const DEFAULT_BRANCH = 'main';

@@ -6,6 +6,7 @@ import { getProjectStats, analyzeWithVerdicts, resolveProjectConfig } from '../s
 import { DEFAULT_BRANCH } from '../services/verdict';
 import { getProjectHealth } from '../services/health';
 import { getProjectTests } from '../services/test-health';
+import { buildGrepInvert } from '../services/grep-invert';
 import { listRuns, loadEarlier, loadSlowest } from '../services/runs';
 import { apiRateLimit } from '../middleware/rate-limit';
 import { passwordChangeGate } from '../middleware/password-change';
@@ -50,31 +51,6 @@ export const AUDIT_RESULTS_CAP = 2000;
 // Apply rate limiting
 projectsRouter.use('*', apiRateLimit);
 projectsRouter.use('*', passwordChangeGate());
-
-/**
- * Escape regex metacharacters so a test name is matched literally inside the
- * generated --grep-invert pattern. Test names routinely contain `.`, `(`, `)`
- * and `[` — unescaped, they silently match the wrong tests.
- *
- * Exported for unit testing.
- */
-export function escapeRegex(literal: string): string {
-  return literal.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-/**
- * Build the Playwright `--grep-invert` pattern from muted test names ONLY.
- * `""` (empty string) when there are no muted tests — NOT null, and NOT a
- * regex that matches everything. A CI job doing
- * `playwright test --grep-invert "$(curl …)"` with a bad empty value would
- * skip the entire suite and go green for the wrong reason.
- *
- * Exported for unit testing.
- */
-export function buildGrepInvert(mutedTestNames: string[]): string {
-  if (mutedTestNames.length === 0) return '';
-  return `^(?:${mutedTestNames.map(escapeRegex).join('|')})$`;
-}
 
 /**
  * GET /api/v1/projects
@@ -238,7 +214,7 @@ projectsRouter.get(
     // Load-bearing: grepInvert is derived from `muted` ONLY. Do not add
     // `flaky` here — see the doc comment above and design decision 3 in
     // plans/020-quarantine-list-for-ci.md.
-    const grepInvert = buildGrepInvert(muted.map((t) => t.testName));
+    const grepInvert = buildGrepInvert(muted);
 
     if (c.req.query('format') === 'playwright') {
       c.header('Content-Type', 'text/plain; charset=utf-8');

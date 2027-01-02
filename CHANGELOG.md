@@ -1,8 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 (2027-01-02)
 
-No database migration. Update the API before the dashboard.
+Warnings about tests that got slower, tests that stopped running, and suites
+that are no longer sent. No database migration. Update the API before the dashboard.
 
 - The dashboard flags the tests that got slower and those that stopped running,
   on the overview page, in two new filters of the Tests page, and on the page of

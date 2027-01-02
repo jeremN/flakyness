@@ -1,6 +1,6 @@
 {
   "name": "flackyness",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Flaky test tracking system for CI/CD",
   "scripts": {

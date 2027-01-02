@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+No database migration. Update the API before the dashboard.
+
+- The dashboard flags the tests that got slower and those that stopped running,
+  on the overview page, in two new filters of the Tests page, and on the page of
+  each test. The rules are in `docs/API.md`, "Slower and missing tests".
+- `GET /api/v1/projects/:id/health` also returns `slower` and `missing`.
+  `GET /api/v1/projects/:id/tests` and `GET /api/v1/tests/:name/health` also
+  return `slowdown` and `missing`.
+
 ## 0.2.0 (2027-01-02)
 
 A new dashboard, built around the health of the tests, and the automatic

@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { ListedTest } from '../app.d';
 import {
-  filterTests, firstPage, listReason, moreLabel, PAGE_SIZE, parseState, problemRate, stateFilters,
+  filterTests, firstPage, listLook, listReason, moreLabel, PAGE_SIZE, parseState, problemRate, stateFilters,
 } from './test-list';
 
 const test = (testName: string, over: Partial<ListedTest> = {}): ListedTest => ({
   testName, testFile: `e2e/${testName}.spec.ts`, verdict: 'healthy', unstableCommits: 0, totalCommits: 10,
-  consecutiveFailures: 0, failingSince: null, recent: [], totalRuns: 10, flakeRate: 0, lastSeen: null, muted: false,
+  consecutiveFailures: 0, failingSince: null, slowdown: null, missing: null, recent: [], totalRuns: 10, flakeRate: 0, lastSeen: null, muted: false,
   mutedAt: null, flakyTestId: null, ...over,
 });
 const healthy = (count: number) => Array.from({ length: count }, (_, i) => test(`h${i}`));
@@ -37,6 +37,43 @@ it('filterTests matches the name or the file, within a state', () => {
   expect(names('all', 'e2e/')).toHaveLength(3);
   expect(names('muted', '')).toEqual(['slow']);
   expect(names('broken', 'slow')).toEqual([]);
+});
+
+describe('tests that changed', () => {
+  const context = { defaultBranch: 'main', minRuns: 3, windowDays: 14 };
+  const slowdown = { beforeMs: 1000, nowMs: 3000, since: '2026-07-08T10:00:00Z' };
+  const missing = { lastSeen: '2026-07-07T10:00:00Z', missedRuns: 4 };
+  const shown = (over: Partial<ListedTest>, state: Parameters<typeof listLook>[1] = 'all') => {
+    const { look, reason } = listLook(test('t', over), state, context);
+    return [look.label, reason];
+  };
+
+  it('have their own filters, whatever their verdict', () => {
+    const all = [test('a', { slowdown }), test('b', { missing, verdict: 'broken' }), test('c')];
+    expect(stateFilters(all, 'all').map((f) => [f.value, f.count])).toEqual([
+      ['all', 3], ['broken', 1], ['healthy', 2], ['slower', 1], ['missing', 1],
+    ]);
+    expect(filterTests(all, 'missing', '').map((t) => t.testName)).toEqual(['b']);
+    expect(['slower', 'missing'].map(parseState)).toEqual(['slower', 'missing']);
+  });
+
+  it('say what changed, after a problem and before a healthy state', () => {
+    const slower = ['Slower', '1.0s before, 3.0s now, since Jul 8'];
+    const absent = ['Missing', 'Absent from the last 4 runs of its suite, last seen Jul 7'];
+    expect(shown({ slowdown })).toEqual(slower);
+    expect(shown({ missing })).toEqual(absent);
+    const broken = { verdict: 'broken', consecutiveFailures: 4 } as const;
+    expect(shown({ ...broken, slowdown, missing })[0]).toBe('Broken');
+    expect(shown({ ...broken, slowdown }, 'slower')).toEqual(slower);
+    expect(shown({ ...broken, missing }, 'missing')).toEqual(absent);
+    expect(shown({ missing, muted: true })[0]).toBe('Muted');
+    expect(shown({})).toEqual(['Healthy', 'Passed every run']);
+  });
+
+  it('are not hidden with the healthy ones', () => {
+    const changed = Array.from({ length: 20 }, (_, i) => test(`s${i}`, { slowdown }));
+    expect(firstPage([...changed, ...healthy(200)], false)).toBe(23);
+  });
 });
 
 describe('paging', () => {

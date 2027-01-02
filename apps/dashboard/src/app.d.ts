@@ -67,6 +67,12 @@ export interface AttentionTest {
 }
 
 // GET /api/v1/projects/:id/health
+// A test that got slower, or stopped running, on the default branch.
+export interface TestChanges {
+  slowdown: { beforeMs: number; nowMs: number; since: string } | null;
+  missing: { lastSeen: string; missedRuns: number } | null;
+}
+
 export interface ProjectHealth {
   windowDays: number;
   minRuns: number;
@@ -77,12 +83,14 @@ export interface ProjectHealth {
   attentionCounts: Record<AttentionVerdict, number>;
   attention: AttentionTest[];
   muted: { total: number; firstName: string | null };
+  slower: { total: number; firstName: string | null };
+  missing: { total: number; firstName: string | null };
   // `null`, not 0, on a day without runs.
   daily: { date: string; runs: number; failed: number | null; retried: number | null }[];
 }
 
 // One test of GET /api/v1/projects/:id/tests
-export interface ListedTest {
+export interface ListedTest extends TestChanges {
   testName: string;
   testFile: string | null;
   verdict: Verdict;
@@ -112,7 +120,7 @@ export interface ProjectTests {
 }
 
 // GET /api/v1/tests/:testName/health
-export interface TestHealth {
+export interface TestHealth extends TestChanges {
   testName: string;
   windowDays: number;
   minRuns: number;

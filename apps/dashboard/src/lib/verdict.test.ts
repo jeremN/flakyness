@@ -1,17 +1,28 @@
 import { describe, expect, it } from 'vitest';
-import { ALL_VERDICTS, attentionReason, verdictLabel, verdictLook, verdictReason } from './verdict';
+import {
+  ALL_VERDICTS, attentionReason, MISSING_LOOK, missingReason, SLOWER_LOOK, slowdownReason, verdictLabel, verdictLook,
+  verdictReason,
+} from './verdict';
 import { icons } from './icons';
 import type { ListedTest } from '../app.d';
 
 const test = (over: Partial<ListedTest>): ListedTest => ({
   testName: 't', testFile: null, verdict: 'broken', unstableCommits: 0, totalCommits: 10, consecutiveFailures: 0,
-  failingSince: null, recent: [], totalRuns: 10, flakeRate: 0.5, lastSeen: null, muted: false, mutedAt: null,
+  failingSince: null, slowdown: null, missing: null, recent: [], totalRuns: 10, flakeRate: 0.5, lastSeen: null, muted: false, mutedAt: null,
   flakyTestId: null, ...over,
 });
 
 it('names every verdict, and gives it an icon that exists', () => {
   expect(ALL_VERDICTS.map(verdictLabel)).toEqual(['Broken', 'Failing', 'Unstable', 'Not enough data', 'Healthy']);
   for (const verdict of ALL_VERDICTS) expect(icons).toHaveProperty(verdictLook(verdict).icon);
+});
+
+it('says how a test changed', () => {
+  expect(slowdownReason({ beforeMs: 1000, nowMs: 3000, since: '2026-07-08T10:00:00Z' })).toBe('1.0s before, 3.0s now, since Jul 8');
+  expect(missingReason({ lastSeen: '2026-07-07T10:00:00Z', missedRuns: 4 })).toBe(
+    'Absent from the last 4 runs of its suite, last seen Jul 7'
+  );
+  for (const look of [SLOWER_LOOK, MISSING_LOOK]) expect(icons).toHaveProperty(look.icon);
 });
 
 describe('attentionReason', () => {

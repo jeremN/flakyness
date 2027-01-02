@@ -16,6 +16,7 @@ const health = (over: Partial<ProjectHealth> = {}): ProjectHealth => ({
   windowDays: 14, minRuns: 3, defaultBranch: 'main', lastRunAt: '2026-07-10T11:48:00Z', totalTests: 5,
   counts: { broken: 0, failing: 0, flaky: 0, healthy: 5, 'insufficient-data': 0 },
   attentionCounts: { broken: 0, failing: 0, flaky: 0 }, attention: [], muted: { total: 0, firstName: null },
+  slower: { total: 0, firstName: null }, missing: { total: 0, firstName: null },
   daily: [
     { date: '2026-07-09', runs: 0, failed: null, retried: null },
     { date: '2026-07-10', runs: 2, failed: 1, retried: 2 },
@@ -108,6 +109,17 @@ describe('+page (overview)', () => {
     await show();
     await expect.element(page.getByText('Jul 9: no runs')).toBeInTheDocument();
     await expect.element(page.getByText('Jul 10: 1 failure, 2 passed on retry')).toBeInTheDocument();
+  });
+
+  it('links the tests that changed, only when there are some', async () => {
+    await show({
+      health: health({ slower: { total: 1, firstName: 'search' }, missing: { total: 12, firstName: 'login' } }),
+    });
+    await expect.element(page.getByRole('link', { name: /1 test got slower search/ }))
+      .toHaveAttribute('href', '/tests?state=slower&project=p1');
+    await expect.element(page.getByRole('link', { name: '12 tests stopped running' }))
+      .toHaveAttribute('href', '/tests?state=missing&project=p1');
+    await expect.element(page.getByRole('link', { name: /muted/ })).not.toBeInTheDocument();
   });
 
   it('links the latest runs and the muted tests', async () => {

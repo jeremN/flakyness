@@ -4,8 +4,9 @@
 import { stripVTControlCharacters } from 'node:util';
 import { and, desc, eq, gte, inArray } from 'drizzle-orm';
 import { db, flakyTests, projects, quarantineEvents, testResults, testRuns } from '../db';
+import { computeChanges, loadTestChanges, NO_CHANGES, type ChangeRow, type TestChanges } from './changes';
 import { computeFlakiness, loadWindowResults, resolveProjectConfig, type ResultRow } from './flakiness';
-import { byUrgency, dailyProblems, explainVerdict, loadLastRunAt, RECENT_RESULTS } from './health';
+import { byUrgency, dailyProblems, explainVerdict, loadLastRunAt, muteStates, RECENT_RESULTS } from './health';
 import { computeVerdicts, DEFAULT_BRANCH, type TestVerdict, type VerdictConfig, type VerdictRow } from './verdict';
 
 /** Most results returned in `recent` for the page of one test. */
@@ -25,9 +26,11 @@ export interface TrackedTest {
   testFile: string | null;
   lastSeen: Date | null;
   status: string | null;
+  /** When its latest mute ended. */
+  quarantineReleasedAt: Date | null;
 }
 
-export interface ListedTest extends TestVerdict {
+export interface ListedTest extends TestVerdict, TestChanges {
   testName: string;
   testFile: string | null;
   failingSince: Date | null;
@@ -44,17 +47,18 @@ export interface ListedTest extends TestVerdict {
 
 /**
  * Judge every test in `rows`, most urgent first, muted ones after the tests
- * that need attention. A muted test is listed even without results: CI skips
+ * that need attention or changed. A muted test is listed even without results: CI skips
  * it, so its results leave the window while it stays muted.
  */
 export function listTests(
-  rows: (ResultRow & VerdictRow)[],
+  rows: (ResultRow & VerdictRow & ChangeRow)[],
   config: VerdictConfig,
   tracked: TrackedTest[]
 ): ListedTest[] {
   const verdicts = computeVerdicts(rows, config);
   // `minRuns: 1`: a test with too few results for a verdict is still listed.
   const stats = new Map(computeFlakiness(rows, { ...config, windowDays: 0, minRuns: 1 }).map((t) => [t.testName, t]));
+  const changes = computeChanges(rows, config, muteStates(tracked));
   const trackedByName = new Map(tracked.map((t) => [t.testName, t]));
 
   const rowsByTest = new Map<string, VerdictRow[]>([...verdicts.keys()].map((name) => [name, []]));
@@ -69,9 +73,10 @@ export function listTests(
       testName,
       judged: verdicts.get(testName) ?? NO_RESULTS,
       muted: trackedByName.get(testName)?.status === 'ignored',
+      changes: changes.get(testName) ?? NO_CHANGES,
     }))
     .sort((a, b) => group(a) - group(b) || byUrgency(a, b))
-    .map(({ testName, judged, muted }) => {
+    .map(({ testName, judged, muted, changes }) => {
       const stat = stats.get(testName);
       const record = trackedByName.get(testName);
       return {
@@ -79,6 +84,7 @@ export function listTests(
         testFile: stat?.testFile || record?.testFile || null,
         ...judged,
         ...explainVerdict(rowsByTest.get(testName) ?? [], judged, config.defaultBranch, RECENT_RESULTS),
+        ...changes,
         totalRuns: stat?.totalRuns ?? 0,
         flakeRate: stat?.flakeRate ?? null,
         lastSeen: stat?.lastSeen ?? record?.lastSeen ?? null,
@@ -88,10 +94,11 @@ export function listTests(
     });
 }
 
-// 0: needs attention, 1: muted, 2: nothing to do.
-function group({ judged, muted }: { judged: TestVerdict; muted: boolean }): number {
-  if (muted) return 1;
-  return judged.verdict === 'healthy' || judged.verdict === 'insufficient-data' ? 2 : 0;
+// 0: needs attention, 1: slower or missing, 2: muted, 3: nothing to do.
+function group({ judged, muted, changes }: { judged: TestVerdict; muted: boolean; changes: TestChanges }): number {
+  if (muted) return 2;
+  if (judged.verdict !== 'healthy' && judged.verdict !== 'insufficient-data') return 0;
+  return changes.slowdown || changes.missing ? 1 : 3;
 }
 
 /** When each of these muted tests was muted. Legacy mutes have no event. */
@@ -132,6 +139,7 @@ export async function getProjectTests(projectId: string, days?: number) {
         testFile: flakyTests.testFile,
         lastSeen: flakyTests.lastSeen,
         status: flakyTests.status,
+        quarantineReleasedAt: flakyTests.quarantineReleasedAt,
       })
       .from(flakyTests)
       .where(eq(flakyTests.projectId, projectId)),
@@ -171,6 +179,7 @@ export async function getTestHealth(projectId: string, testName: string) {
         status: testResults.status,
         durationMs: testResults.durationMs,
         createdAt: testResults.createdAt,
+        testRunId: testResults.testRunId,
         branch: testRuns.branch,
         commitSha: testRuns.commitSha,
       })
@@ -206,6 +215,7 @@ export async function getTestHealth(projectId: string, testName: string) {
         status: flakyTests.status,
         muteSource: flakyTests.muteSource,
         quarantineExpiresAt: flakyTests.quarantineExpiresAt,
+        quarantineReleasedAt: flakyTests.quarantineReleasedAt,
       })
       .from(flakyTests)
       .where(and(eq(flakyTests.projectId, projectId), eq(flakyTests.testName, testName))),
@@ -219,6 +229,12 @@ export async function getTestHealth(projectId: string, testName: string) {
   const totalRuns = passed + failed + flaky;
   const durations = rows.flatMap((row) => (row.status === 'skipped' || row.durationMs === null ? [] : [row.durationMs]));
   const muted = tracked?.status === 'ignored';
+  const changes = await loadTestChanges(
+    projectId,
+    rows,
+    { defaultBranch, minRuns: config.minRuns },
+    { muted, releasedAt: tracked?.quarantineReleasedAt ?? null }
+  );
   const stack = failure?.failureDetail?.errors.find((e) => e.stack)?.stack;
 
   return {
@@ -230,6 +246,7 @@ export async function getTestHealth(projectId: string, testName: string) {
     lastRunAt,
     ...judged,
     ...explainVerdict(rows, judged, defaultBranch, DETAIL_RESULTS),
+    ...changes,
     totalRuns,
     passed,
     failed,

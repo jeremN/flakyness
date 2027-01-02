@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { randomUUID } from 'crypto';
-import { eq } from 'drizzle-orm';
-import { db, flakyTests, projects, testRuns } from '../db';
+import { eq, sql } from 'drizzle-orm';
+import { db, flakyTests, projects, testResults, testRuns } from '../db';
 import { escapeRegex, buildGrepInvert, RUN_RESULTS_CAP } from './projects';
 
 const hasDatabase = !!process.env.DATABASE_URL;
@@ -960,6 +960,7 @@ describeWithDb('Projects API Integration Tests', () => {
         expect(body).toMatchObject({
           windowDays: 14, minRuns: 3, defaultBranch: 'main', lastRunAt: null, totalTests: 0,
           attention: [], muted: { total: 0, firstName: null },
+          slower: { total: 0, firstName: null }, missing: { total: 0, firstName: null },
         });
         expect(body.daily).toHaveLength(14);
         expect(body.daily.every((d: any) => d.runs === 0 && d.failed === null && d.retried === null)).toBe(true);
@@ -1066,6 +1067,52 @@ describeWithDb('Projects API Integration Tests', () => {
         });
       } finally {
         await app.request(`/api/v1/admin/projects/${project.id}`, { method: 'DELETE', headers: auth });
+      }
+    });
+  });
+
+  describe('tests that got slower or stopped running', () => {
+    it('gives the same answer on the home page, the Tests page and the page of a test', async () => {
+      const [project] = await db
+        .insert(projects).values({ name: `changes-${randomUUID()}`, tokenHash: randomUUID() }).returning();
+      try {
+        // One run a day, and another suite in between: it says nothing about these tests.
+        for (let day = 9; day >= 1; day--) {
+          const createdAt = new Date(Date.now() - day * 86_400_000);
+          const upload = async (names: Record<string, number>, offsetMs = 0) => {
+            const at = new Date(createdAt.getTime() + offsetMs);
+            const [run] = await db.insert(testRuns)
+              .values({ projectId: project.id, branch: 'main', commitSha: `c${day}`, createdAt: at }).returning();
+            // Microseconds, as Postgres stores them for a real upload.
+            await db.update(testRuns).set({ createdAt: sql`${testRuns.createdAt} + interval '400 microseconds'` })
+              .where(eq(testRuns.id, run.id));
+            await db.insert(testResults).values(
+              Object.entries(names).map(([testName, durationMs]) => ({
+                testRunId: run.id, testName, durationMs, status: 'passed', createdAt: at,
+              }))
+            );
+          };
+          await upload({ steady: 100, slower: day > 3 ? 1000 : 3000, ...(day > 3 ? { gone: 100 } : {}) });
+          await upload({ 'other suite': 100 }, 3_600_000);
+        }
+        const get = async (path: string) => (await app.request(`/api/v1${path}`)).json();
+
+        expect(await get(`/projects/${project.id}/health`)).toMatchObject({
+          slower: { total: 1, firstName: 'slower' }, missing: { total: 1, firstName: 'gone' },
+          counts: { healthy: 4 },
+        });
+        const { tests } = await get(`/projects/${project.id}/tests`);
+        const byName = Object.fromEntries(tests.map((t: any) => [t.testName, t]));
+        expect(byName.gone.missing).toMatchObject({ missedRuns: 3 });
+        expect(byName.slower.slowdown).toMatchObject({ beforeMs: 1000, nowMs: 3000 });
+        for (const name of ['gone', 'slower', 'steady', 'other suite']) {
+          const one = await get(`/tests/${encodeURIComponent(name)}/health?project=${project.id}`);
+          expect([one.slowdown, one.missing], name).toEqual([byName[name].slowdown, byName[name].missing]);
+        }
+        expect(byName.steady).toMatchObject({ slowdown: null, missing: null });
+        expect(byName['other suite'].missing).toBeNull();
+      } finally {
+        await db.delete(projects).where(eq(projects.id, project.id));
       }
     });
   });

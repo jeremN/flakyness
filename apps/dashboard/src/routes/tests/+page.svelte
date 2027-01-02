@@ -11,9 +11,8 @@
   import { formActionHref, withQueryParam } from '#lib/href.js';
   import { Muting } from '#lib/muting.svelte.js';
   import {
-    filterTests, firstPage, listReason, moreLabel, PAGE_SIZE, parseState, problemRate, stateFilters,
+    filterTests, firstPage, listLook, moreLabel, PAGE_SIZE, parseState, problemRate, stateFilters,
   } from '#lib/test-list.js';
-  import { MUTED_LOOK, verdictLook } from '#lib/verdict.js';
 
   interface Props {
     data: PageData;
@@ -170,7 +169,7 @@
       </div>
       <ul>
         {#each visible as test (test.testName)}
-          {@const look = test.muted ? MUTED_LOOK : verdictLook(test.verdict)}
+          {@const { look, reason } = listLook(test, current, list)}
           <li class="flex flex-wrap items-center gap-x-5 gap-y-2 py-[11px] max-lg:border-hair max-lg:not-first:border-t lg:flex-nowrap">
             <div class="flex min-w-0 flex-1 basis-full gap-3.5 lg:basis-0 lg:items-center">
               <span class="flex size-8 shrink-0 items-center justify-center rounded-lg {look.tile}">
@@ -182,7 +181,7 @@
                 </a>
                 <p class="text-[13px] text-fg-muted">
                   <span class="mr-1 font-medium {look.text}">{look.label}</span>
-                  {listReason(test, list)}
+                  {reason}
                 </p>
                 {#if test.testFile}
                   <p class="truncate font-mono text-xs leading-5 text-fg-muted max-lg:hidden" title={test.testFile}>{test.testFile}</p>

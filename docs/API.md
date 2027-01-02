@@ -763,6 +763,29 @@ Results are matched by test name. If separate jobs upload the same test name
 for the same commit from different environments (for example one browser per
 job), a failure in only one of them reads as instability.
 
+##### Slower and missing tests
+
+Next to its verdict, a test can have a `slowdown` or be `missing`. Both are
+computed live from the results of the window on the default branch, and do not
+feed quarantine or notifications. They are `null` for a muted test.
+
+- `slowdown`: `{ beforeMs, nowMs, since }`. The latest 3 passes all took at
+  least 1.5 times the usual duration, and at least 500 ms more. The usual
+  duration is the median of the passes before them, 5 at least. Only passes on
+  the first attempt are timed. It ends by itself when the test is fast again, or
+  once the new duration has become the usual one.
+- `missing`: `{ lastSeen, missedRuns }`. The test ran at least `minRuns` times
+  (never fewer than 2), then was absent from at least 2 later runs of the same
+  suite. Two runs are the same suite when the later one holds at least half of
+  the tests of the other, so a project can send several suites at different
+  paces. The absence must also be 1.5 times longer than any earlier one of this
+  test. A skipped test is not missing. A renamed test is: its old name stopped
+  running. It ends when the test runs again, or as its last runs leave the
+  window.
+
+A suite that stops being sent altogether is not reported: no later run tells
+that its tests should have been there.
+
 #### Get Project Health
 
 ```http
@@ -798,6 +821,8 @@ exist.
     }
   ],
   "muted": { "total": 1, "firstName": "Home > loads under 3 seconds" },
+  "slower": { "total": 1, "firstName": "Search > finds a product" },
+  "missing": { "total": 0, "firstName": null },
   "daily": [
     { "date": "2024-12-10", "runs": 0, "failed": null, "retried": null },
     { "date": "2024-12-11", "runs": 4, "failed": 7, "retried": 6 }
@@ -816,6 +841,8 @@ exist.
 - `lastError` is the first line of the latest error, cut at 300 characters.
 - `flakyTestId` is the id to [mute](#mute--unmute-a-flaky-test) the test with. It is `null`
   when the test has no flaky-test record.
+- `slower` and `missing` count the tests with a
+  [slowdown or an absence](#slower-and-missing-tests).
 - `daily` holds 14 UTC days, today last, all branches together. `failed` and
   `retried` are `null`, not `0`, on a day without runs.
 
@@ -850,6 +877,8 @@ Responds `404` if the project doesn't exist.
       "totalCommits": 20,
       "consecutiveFailures": 6,
       "failingSince": "2024-12-10T06:00:00.000Z",
+      "slowdown": null,
+      "missing": null,
       "recent": ["passed", "failed", "failed", "failed", "failed", "failed", "failed"],
       "lastError": "TimeoutError: locator.click: Timeout 30000ms exceeded.",
       "totalRuns": 20,
@@ -864,7 +893,9 @@ Responds `404` if the project doesn't exist.
 ```
 
 - The list is not paginated. Tests that need attention come first, worst
-  first, then the muted ones, then the rest.
+  first, then the slower and missing ones, then the muted ones, then the rest.
+- `slowdown` and `missing` are explained in
+  [Slower and missing tests](#slower-and-missing-tests).
 - A muted test stays in the list even without results in the window, because
   CI skips it.
 - `flakeRate` is the share of runs that failed or passed on retry. It is
@@ -1371,6 +1402,8 @@ gets empty numbers, not a `404`, like [Get Test History](#get-test-history).
   "totalCommits": 20,
   "consecutiveFailures": 0,
   "failingSince": null,
+  "slowdown": { "beforeMs": 1900, "nowMs": 4900, "since": "2024-12-09T06:00:00.000Z" },
+  "missing": null,
   "recent": ["passed", "flaky", "passed", "failed", "passed"],
   "lastError": "Error: expect(locator).toHaveText(expected) failed",
   "totalRuns": 20,
@@ -1398,6 +1431,8 @@ gets empty numbers, not a `404`, like [Get Test History](#get-test-history).
 }
 ```
 
+- `slowdown` and `missing` are explained in
+  [Slower and missing tests](#slower-and-missing-tests).
 - `recent` holds up to 40 results. `flaky` in `recent` and `latestFailure.status`
   means that the test passed on retry.
 - `muted` is `null` for a test that is not muted. `until` is set for an

@@ -10,7 +10,7 @@ import type { ListedTest, ProjectTests } from '../../app.d';
 const project = { id: 'p1', name: 'Proj', createdAt: '2026-01-01T00:00:00Z', teamId: null };
 const test = (testName: string, over: Partial<ListedTest> = {}): ListedTest => ({
   testName, testFile: `e2e/${testName}.spec.ts`, verdict: 'healthy', unstableCommits: 0, totalCommits: 10,
-  consecutiveFailures: 0, failingSince: null, recent: ['passed'], totalRuns: 10, flakeRate: 0,
+  consecutiveFailures: 0, failingSince: null, slowdown: null, missing: null, recent: ['passed'], totalRuns: 10, flakeRate: 0,
   lastSeen: '2026-07-10T11:48:00Z', muted: false, mutedAt: null, flakyTestId: null, ...over,
 });
 const broken = test('invoice', { verdict: 'broken', consecutiveFailures: 4, flakeRate: 0.4, flakyTestId: 'id-invoice' });
@@ -59,6 +59,13 @@ describe('tests/+page', () => {
     await expect.element(page.getByRole('link', { name: 'Muted 1' })).toHaveAttribute('aria-current', 'true');
     await expect.element(page.getByRole('link', { name: 'Broken 1' })).toHaveAttribute('href', '/tests?project=p1&state=broken&q=s');
     await expect.element(page.getByRole('link', { name: 'All 22' })).toHaveAttribute('href', '/tests?project=p1&q=s');
+  });
+
+  it('shows the tests that changed before the healthy ones', async () => {
+    const slower = test('search', { slowdown: { beforeMs: 1000, nowMs: 3000, since: '2026-07-08T10:00:00Z' } });
+    await show({ list: { tests: [slower, ...tests] } });
+    await expect.element(page.getByText(/Slower 1\.0s before, 3\.0s now, since Jul 8/)).toBeInTheDocument();
+    await expect.element(page.getByRole('link', { name: 'Slower 1' })).toHaveAttribute('href', '/tests?project=p1&state=slower');
   });
 
   it('follows the search field while it is typed in', async () => {

@@ -3,6 +3,8 @@ import { READ_TOKEN } from '$app/env/private';
 import { error, isHttpError } from '@sveltejs/kit';
 import { SESSION_COOKIE } from '../session';
 import type {
+  AuditDetail,
+  AuditList,
   Project,
   ProjectHealth,
   TestRun,
@@ -139,6 +141,17 @@ export function createApi(sessionToken: string | null, clientIp: string | null) 
     async getRunDetail(projectId: string, runId: string, status?: string): Promise<RunDetail> {
       const query = status !== undefined ? `?status=${status}` : '';
       return fetchJson<RunDetail>(`/api/v1/projects/${projectId}/runs/${runId}${query}`);
+    },
+
+    /** The latest audits, newest first, of one branch or of all of them. */
+    async getAudits(projectId: string, query: { limit: number; branch: string | null }): Promise<AuditList> {
+      const params = new URLSearchParams({ limit: String(query.limit) });
+      if (query.branch) params.set('branch', query.branch);
+      return fetchJson<AuditList>(`/api/v1/projects/${projectId}/audits?${params}`);
+    },
+
+    async getAuditDetail(projectId: string, auditId: string): Promise<AuditDetail> {
+      return fetchJson<AuditDetail>(`/api/v1/projects/${projectId}/audits/${encodeURIComponent(auditId)}`);
     },
 
     async getTestHistory(testName: string, projectId: string): Promise<TestHistory> {

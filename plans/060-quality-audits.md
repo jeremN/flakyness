@@ -1,6 +1,6 @@
 # Plan 060: Quality audits (a11y / SEO / perf) as a second ingest path
 
-**Status:** first slice implemented on branch `feat/quality-audits` (API + runner). Dashboard view is the next plan.
+**Status:** first slice implemented on branch `feat/quality-audits` (API + runner). The dashboard view is done too (2027-01-02).
 
 ## Goal
 
@@ -100,7 +100,7 @@ sequential perf).
 
 ## Follow-ups (not in this slice)
 
-1. **Dashboard "Quality" view.** Score-over-time chart per category (ECharts,
+1. **[DONE 2027-01-02, as the "Audits" page, with plain HTML charts]** **Dashboard "Quality" view.** Score-over-time chart per category (ECharts,
    and remember to register the series type), run detail with regressions
    first, and a per-URL drill-down. The read routes are already shaped for it.
 2. **Retention.** `POST /admin/projects/:id/prune` only prunes `test_runs`.

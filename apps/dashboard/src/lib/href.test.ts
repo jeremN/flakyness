@@ -47,6 +47,7 @@ describe('projectSwitchHref', () => {
 
   it('leaves a page that belongs to one project', () => {
     expect(href('/runs/r1')).toBe('/runs?project=p2');
+    expect(href('/audits/a1')).toBe('/audits?project=p2');
     expect(href('/tests/login%20works')).toBe('/tests?project=p2');
     expect(href('/admin/p1/rules', '')).toBe('/?project=p2');
   });

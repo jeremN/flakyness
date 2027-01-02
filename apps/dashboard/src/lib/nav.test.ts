@@ -11,6 +11,7 @@ describe('navigation', () => {
     ['/tests', ['Tests']],
     ['/tests/signs%20in', ['Tests']],
     ['/runs/r1', ['Runs']],
+    ['/audits/a1', ['Audits']],
     ['/admin', ['Projects']],
     ['/admin/new', ['Projects']],
     ['/admin/p1/rules', ['Projects']],

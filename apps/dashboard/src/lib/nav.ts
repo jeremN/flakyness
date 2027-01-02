@@ -17,6 +17,7 @@ export const MAIN_NAV: NavItem[] = [
     owns: (path) => path.startsWith('/tests/'),
   },
   { href: '/runs', label: 'Runs', icon: 'history', owns: (path) => path.startsWith('/runs/') },
+  { href: '/audits', label: 'Audits', icon: 'gauge', owns: (path) => path.startsWith('/audits/') },
 ];
 
 const PROJECTS: NavItem = {

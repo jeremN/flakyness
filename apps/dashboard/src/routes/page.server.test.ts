@@ -7,17 +7,19 @@ import { createApi } from '#lib/server/api.js';
 import { load } from './+page.server';
 
 const project: Project = { id: 'p1', name: 'Project A', createdAt: '2024-01-01', teamId: 't1' };
-const health = { totalTests: 3 } as ProjectHealth;
+const health = { totalTests: 3, defaultBranch: 'trunk' } as ProjectHealth;
 const runs = [{ id: 'r1' }] as TestRun[];
 const admin: SessionUser = { id: 'u1', email: 'a@b.c', displayName: null, isGlobalAdmin: true, mustChangePassword: false };
 
 const getProjectHealth = vi.fn();
 const getProjectRuns = vi.fn();
-vi.mocked(createApi).mockReturnValue({ getProjectHealth, getProjectRuns } as unknown as ReturnType<typeof createApi>);
+const getAudits = vi.fn();
+vi.mocked(createApi).mockReturnValue({ getProjectHealth, getProjectRuns, getAudits } as unknown as ReturnType<typeof createApi>);
 
 beforeEach(() => {
   getProjectHealth.mockReset().mockResolvedValue(health);
   getProjectRuns.mockReset().mockResolvedValue(runs);
+  getAudits.mockReset().mockResolvedValue({ runs: [] });
   vi.mocked(createApi).mockClear();
 });
 
@@ -29,8 +31,16 @@ const event = (selectedProject: Project | null, locals = {}) => ({
 describe('routes/+page.server load', () => {
   it('returns the health and the latest runs', async () => {
     const result = await load(event(project));
-    expect(result).toEqual({ health, recentRuns: runs, canManage: false, now: expect.any(Number) });
+    expect(result).toEqual({ health, recentRuns: runs, latestAudit: null, canManage: false, now: expect.any(Number) });
     expect(getProjectHealth).toHaveBeenCalledWith('p1');
+  });
+
+  it('returns the latest audit of the default branch, and does without when it cannot be loaded', async () => {
+    getAudits.mockResolvedValue({ runs: [{ id: 'a1' }] });
+    expect(await load(event(project))).toMatchObject({ latestAudit: { id: 'a1' } });
+    expect(getAudits).toHaveBeenCalledWith('p1', { limit: 1, branch: 'trunk' });
+    getAudits.mockRejectedValue(new Error('down'));
+    expect(await load(event(project))).toMatchObject({ health, recentRuns: runs, latestAudit: null });
   });
 
   // `null` is "could not be loaded": an empty list would read as "no runs".

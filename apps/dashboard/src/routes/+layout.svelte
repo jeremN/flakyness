@@ -8,7 +8,7 @@
   import { adminNav, initials, isActive, MAIN_NAV, pageAction, type NavItem } from '#lib/nav.js';
   import { version } from '../../package.json';
   import type { LayoutData } from './$types';
-  import type { Project, ProjectHealth, RunDetail } from '../app.d';
+  import type { AuditDetail, Project, ProjectHealth, RunDetail } from '../app.d';
 
   interface Props {
     children: import('svelte').Snippet;
@@ -21,10 +21,11 @@
   const administration = $derived(adminNav(data.user?.isGlobalAdmin ?? false));
   const inAdministration = $derived(administration.some((item) => isActive(item, path)));
   const current = $derived([...MAIN_NAV, ...administration].find((item) => isActive(item, path)));
-  // The last step of the breadcrumb on the page of one test, run or project.
+  // The last step of the breadcrumb on the page of one test, run, audit or project.
   const detailName = $derived(
     page.params?.testName ??
       (page.params?.runId ? ((page.data?.runDetail as RunDetail | null)?.run.commitSha.slice(0, 7) ?? 'Run') : undefined) ??
+      (page.params?.auditId ? ((page.data?.auditDetail as AuditDetail | null)?.run.commitSha?.slice(0, 7) ?? 'Audit') : undefined) ??
       (page.params?.projectId ? (page.data?.project as Project | undefined)?.name : undefined)
   );
   const action = $derived(pageAction(path, data.user?.isGlobalAdmin ?? false));

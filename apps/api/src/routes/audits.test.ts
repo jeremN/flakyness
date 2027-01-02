@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { eq } from 'drizzle-orm';
-import { db, auditRuns, auditResults } from '../db';
+import { db, auditRuns, auditResults, projects } from '../db';
 
 const hasDatabase = !!process.env.DATABASE_URL;
 const hasAdminToken = !!process.env.ADMIN_TOKEN;
@@ -254,6 +254,19 @@ describeWithDb('Audits API (plan 060)', () => {
       expect(runs[0]).toMatchObject({ branch: 'dev', pageCount: 2, failedPages: 0 });
     });
 
+    it('returns every audited branch, latest first, whatever the filter', async () => {
+      for (const query of ['', '?branch=main', '?branch=never']) {
+        const body = await (await read(`/api/v1/projects/${listProject.id}/audits${query}`)).json();
+        expect(body).toMatchObject({ branches: ['dev', 'main'], defaultBranch: 'main' });
+      }
+    });
+
+    it("returns the project's own default branch", async () => {
+      await db.update(projects).set({ defaultBranch: 'trunk' }).where(eq(projects.id, other.id));
+      const body = await (await read(`/api/v1/projects/${other.id}/audits`)).json();
+      expect(body.defaultBranch).toBe('trunk');
+    });
+
     it('filters by branch', async () => {
       const { runs } = await (await read(`/api/v1/projects/${listProject.id}/audits?branch=main`)).json();
       expect(runs.map((r: { id: string }) => r.id)).toEqual([runIds[1], runIds[0]]);
@@ -293,6 +306,7 @@ describeWithDb('Audits API (plan 060)', () => {
         expect(body.truncated).toBe(false);
         expect(body.run).not.toHaveProperty('projectId');
         expect(body.run.scores).toEqual({ a11y: 0.25, seo: null, perf: null });
+        expect(body.previousScores).toEqual({ a11y: 0.5, seo: null, perf: null });
         // Worst first, NULL scores last.
         expect(body.results.map((r: { score: string | null }) => r.score)).toEqual(['0.0000', '0.5000', null]);
         expect(body.regressions).toEqual([
@@ -310,6 +324,7 @@ describeWithDb('Audits API (plan 060)', () => {
       it('has no baseline for the first run on a branch', async () => {
         const body = await (await read(`/api/v1/projects/${listProject.id}/audits/${runIds[2]}`)).json();
         expect(body.previousRunId).toBeNull();
+        expect(body.previousScores).toBeNull();
         expect(body.regressions).toEqual([]);
       });
 

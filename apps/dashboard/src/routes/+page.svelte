@@ -6,6 +6,7 @@
   import AttentionList from '#lib/components/home/AttentionList.svelte';
   import DailyProblems from '#lib/components/home/DailyProblems.svelte';
   import HealthSummary from '#lib/components/home/HealthSummary.svelte';
+  import LatestAudit from '#lib/components/home/LatestAudit.svelte';
   import LatestRuns from '#lib/components/home/LatestRuns.svelte';
   import StoppedSuites from '#lib/components/home/StoppedSuites.svelte';
   import WaitingForReport from '#lib/components/home/WaitingForReport.svelte';
@@ -68,6 +69,9 @@
         <section class="card">
           <ErrorState message="Couldn't load the latest runs." onRetry={() => invalidateAll()} />
         </section>
+      {/if}
+      {#if data.latestAudit}
+        <LatestAudit audit={data.latestAudit} projectId={data.selectedProject.id} now={data.now} />
       {/if}
       {#each notes as note (note.state)}
         <a

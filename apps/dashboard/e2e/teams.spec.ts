@@ -21,7 +21,10 @@ test('creates a team, adds someone, changes their role, renames and deletes it',
   const role = page.getByRole('combobox', { name: /^Role of/ });
   await expect(role).toHaveValue('member');
   await expect(person).toHaveValue('');
+  // Reloading at once would cancel the request that saves the role.
+  const saved = page.waitForResponse((response) => response.url().includes('/setRole'));
   await role.selectOption('team_admin');
+  await saved;
   await page.reload();
   await expect(role).toHaveValue('team_admin');
 

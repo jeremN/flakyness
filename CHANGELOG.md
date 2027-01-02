@@ -1,16 +1,15 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 (2027-01-02)
 
-One database migration (a new column, filled by new uploads only). Update the API
-before the dashboard.
+The quality audits are now in the dashboard. One database migration (a new
+column, filled by new uploads only). Update the API before the dashboard.
 
 - GitHub Actions can upload without a project token, and the first upload of a
   repository creates its project. Off until the API has `GITHUB_OIDC_OWNER_IDS` and
   `GITHUB_OIDC_AUDIENCE`. Existing tokens keep working. See `docs/API.md`, "GitHub
   Actions without a token".
 - `POST /api/v1/reports` and `POST /api/v1/audits` also return `projectId`.
-
 - New Audits page: the accessibility, SEO and performance scores of a branch over
   time, and the page of each audit with what got worse, every issue and the
   scores of each page. The overview page shows the latest audit of the default branch.

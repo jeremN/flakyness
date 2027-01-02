@@ -4,6 +4,7 @@
   import ErrorState from '#lib/components/ErrorState.svelte';
   import Icon from '#lib/components/Icon.svelte';
   import AttentionList from '#lib/components/home/AttentionList.svelte';
+  import AuditsOnly from '#lib/components/home/AuditsOnly.svelte';
   import DailyProblems from '#lib/components/home/DailyProblems.svelte';
   import HealthSummary from '#lib/components/home/HealthSummary.svelte';
   import LatestAudit from '#lib/components/home/LatestAudit.svelte';
@@ -44,6 +45,8 @@
   <section class="card">
     <ErrorState message="Couldn't load the health of this project." onRetry={() => invalidateAll()} />
   </section>
+{:else if !data.health.lastRunAt && data.latestAudit}
+  <AuditsOnly audit={data.latestAudit} project={data.selectedProject} minRuns={data.health.minRuns} canManage={data.canManage} now={data.now} />
 {:else if !data.health.lastRunAt}
   <WaitingForReport project={data.selectedProject} minRuns={data.health.minRuns} canManage={data.canManage} />
 {:else}

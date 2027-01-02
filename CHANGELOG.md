@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- The overview page of a project that receives audits and no test report shows its
+  latest audit instead of waiting for a first report.
+
 ## 0.4.0 (2027-01-02)
 
 The quality audits are now in the dashboard. One database migration (a new

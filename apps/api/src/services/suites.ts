@@ -1,7 +1,8 @@
 // A whole suite that stopped being sent: a broken upload, or a job removed by
 // mistake. No later run of the suite says so, and its tests keep their last
 // verdict until they leave the window. Pure, and read-only like `changes.ts`.
-import { countShared, SAME_SUITE_SHARE, type Run } from './changes';
+import { SAME_SUITE_SHARE, type Run } from './changes';
+import type { TestSet } from './test-set';
 
 /** Shortest silence that counts. A weekend without a push is not one. */
 export const SILENCE_MIN_MS = 3 * 86_400_000;
@@ -18,7 +19,7 @@ export interface StoppedSuite {
 }
 
 interface Suite {
-  tests: Set<string>;
+  tests: TestSet;
   /** Oldest first. */
   runs: Run[];
 }
@@ -33,15 +34,15 @@ function groupSuites(runs: Run[]): Suite[] {
   let suites: Suite[] = [];
   for (const run of runs) {
     const matches = suites.filter(
-      (suite) => countShared(suite.tests, run.tests) >= Math.min(suite.tests.size, run.tests.size) * SAME_SUITE_SHARE
+      (suite) => suite.tests.countShared(run.tests) >= Math.min(suite.tests.size, run.tests.size) * SAME_SUITE_SHARE
     );
-    const [suite = { tests: new Set<string>(), runs: [] }, ...others] = matches;
+    const [suite = { tests: run.tests.directory.set(), runs: [] }, ...others] = matches;
     for (const other of others) {
-      for (const name of other.tests) suite.tests.add(name);
+      suite.tests.addAll(other.tests);
       suite.runs.push(...other.runs);
     }
     if (others.length > 0) suite.runs.sort((a, b) => a.at.getTime() - b.at.getTime());
-    for (const name of run.tests) suite.tests.add(name);
+    suite.tests.addAll(run.tests);
     suite.runs.push(run);
     if (matches.length === 0) suites.push(suite);
     else if (others.length > 0) suites = suites.filter((s) => !others.includes(s));
@@ -68,9 +69,7 @@ export function findStoppedSuites(runs: Run[], minRuns: number): StoppedSuite[] 
     }
     const silence = latest.at.getTime() - last.at.getTime();
     if (silence < SILENCE_MIN_MS || silence <= longestGap * SILENCE_GAP_RATIO) continue;
-    let firstTest = '';
-    for (const name of last.tests) if (firstTest === '' || name < firstTest) firstTest = name;
-    stopped.push({ lastRunId: last.id, lastRunAt: last.at, tests: last.tests.size, firstTest });
+    stopped.push({ lastRunId: last.id, lastRunAt: last.at, tests: last.tests.size, firstTest: last.tests.first() });
   }
   return stopped.sort((a, b) => b.tests - a.tests);
 }

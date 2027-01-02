@@ -7,21 +7,15 @@ import { projectAuth } from '../middleware/auth';
 import { reportPreAuthRateLimit, reportRateLimit } from '../middleware/rate-limit';
 import { passwordChangeGate } from '../middleware/password-change';
 import { db, testRuns, testResults, Project } from '../db';
-import { updateFlakyTests, resolveProjectConfig } from '../services/flakiness';
-import { reconcileQuarantine, type QuarantineTransition } from '../services/quarantine';
-import { deliverNotification, type FlakyTransitionEvent, type QuarantineEvent } from '../services/notifications';
-import { autoPrune, isAutoPruneEnabled } from '../services/retention';
-import { logger } from '../middleware/logger';
+import { reconcileAfterUpload, type Reconciled } from '../services/post-ingest';
 import { reportsIngestedTotal, reportParseFailuresTotal } from '../metrics';
 
 const BATCH_SIZE = 1000;
 
-// Bound for the `?wait=true` reconcile below. `updateFlakyTests` is DB-bound
-// and normally fast, but a pathologically slow DB must not hang the request
-// forever — past this many ms, the response's `reconcile` field reports a
-// timeout error instead of blocking. The reconcile itself keeps running in
-// the background regardless of which side of the race wins (same fate as
-// the default, un-awaited path).
+// Bound for the `?wait=true` reconcile below, which can wait behind the one of
+// another upload. Past this many ms, the response's `reconcile` field reports a
+// timeout error instead of blocking. The reconcile itself keeps running in the
+// background.
 const RECONCILE_WAIT_TIMEOUT_MS = 10_000;
 
 const reports = new Hono<{
@@ -39,8 +33,7 @@ const reportQuerySchema = z.object({
 
 /**
  * Race `promise` against a timeout without cancelling `promise` itself — any
- * other consumer already attached to it (the fire-and-forget webhook chain)
- * keeps observing its eventual outcome regardless of which side wins here.
+ * other consumer already attached to it keeps observing its eventual outcome regardless of which side wins here.
  *
  * Exported (only) so `reports.test.ts` can unit-test the bounded-wait
  * semantics directly, without needing to fault-inject a real DB failure.
@@ -166,146 +159,24 @@ reports.post(
 
     reportsIngestedTotal.inc({ project: project.name });
 
-    // Trigger flakiness detection exactly ONCE per ingest — this single
-    // promise is the source of truth for both the fire-and-forget webhook
-    // branch below and the optional `?wait=true` await further down. Do not
-    // call updateFlakyTests a second time for the waited path: that would
-    // double every ingest's DB work.
-    const reconcilePromise = updateFlakyTests(project.id, resolveProjectConfig(project));
+    const reconciled = reconcileAfterUpload({
+      project,
+      run: { branch: testRun.branch, commitSha: testRun.commitSha },
+    });
+    // Already logged where it failed, and `wait` reports it below.
+    reconciled.catch(() => {});
 
-    // Auto-quarantine reconcile runs AFTER detection settles (release+promote
-    // operate on the freshly-reconciled flaky_tests), in BOTH modes. Kept as
-    // its own promise so wait=true can await the DB settle while webhook
-    // delivery stays fire-and-forget.
-    const quarantinePromise = reconcilePromise.then(
-      () => reconcileQuarantine(project.id, project),
-      // Detect failed → nothing to quarantine; the flaky .catch already logged it.
-      (): QuarantineTransition[] => []
-    );
-
-    // Best-effort quarantine webhooks — fire-and-forget in both modes, exactly
-    // like the flaky webhook above: a slow/failed receiver must never block
-    // wait=true nor fail the ingest (already committed).
-    quarantinePromise
-      .then(async (transitions) => {
-        if (!project.webhookUrl || transitions.length === 0) return;
-        const baseUrl = process.env.DASHBOARD_BASE_URL ?? null;
-        for (const t of transitions) {
-          const event: QuarantineEvent = {
-            kind: 'quarantine',
-            transition: t.event,
-            project: { id: project.id, name: project.name },
-            testName: t.testName,
-            flakeRate: t.flakeRate,
-            expiresAt: t.expiresAt,
-          };
-          const delivered = await deliverNotification({
-            url: project.webhookUrl,
-            storedKind: project.webhookKind,
-            baseUrl,
-            event,
-          });
-          if (!delivered) {
-            logger.error('Quarantine webhook delivery failed', {
-              projectId: project.id,
-              projectName: project.name,
-              testName: t.testName,
-            });
-          }
-        }
-      })
-      .catch((err) => {
-        const message = err instanceof Error ? err.message : 'Unknown error';
-        logger.error('Quarantine reconcile failed', {
-          projectId: project.id,
-          error: { name: err instanceof Error ? err.name : 'Error', message },
-        });
-      });
-
-    // Opt-in retention (AUTO_PRUNE). After both reconciles, so they read the
-    // full history, and never awaited: not even `?wait=true` waits for a
-    // delete. A failure is logged and the next ingest tries again.
-    if (isAutoPruneEnabled()) {
-      const prune = () => autoPrune(project.id);
-      quarantinePromise.then(prune, prune).catch((err) => {
-        logger.error('Automatic prune failed', {
-          projectId: project.id,
-          error: {
-            name: err instanceof Error ? err.name : 'Error',
-            message: err instanceof Error ? err.message : 'Unknown error',
-          },
-        });
-      });
-    }
-
-    // Deliver a best-effort webhook notification off the same result, in
-    // BOTH modes, always fire-and-forget: awaiting a network POST here (which
-    // can hang on a slow/unreachable receiver) would turn `?wait=true` into
-    // an unbounded-latency request. `wait=true` only waits for the reconcile
-    // itself (below), never for webhook delivery.
-    reconcilePromise
-      .then(async ({ newlyFlaky, newlyResolved }) => {
-        if (!project.webhookUrl || (newlyFlaky.length === 0 && newlyResolved.length === 0)) {
-          return;
-        }
-        const event: FlakyTransitionEvent = {
-          kind: 'flaky_transition',
-          project: { id: project.id, name: project.name },
-          newlyFlaky,
-          newlyResolved,
-          run: { branch: testRun.branch, commitSha: testRun.commitSha },
-        };
-        const delivered = await deliverNotification({
-          url: project.webhookUrl,
-          storedKind: project.webhookKind,
-          baseUrl: process.env.DASHBOARD_BASE_URL ?? null,
-          event,
-        });
-        if (!delivered) {
-          logger.error('Flaky transition webhook delivery failed', {
-            projectId: project.id,
-            projectName: project.name,
-          });
-        }
-      })
-      .catch((err) => {
-        const errorMessage = err instanceof Error ? err.message : 'Unknown error';
-        logger.error('Flakiness detection failed', {
-          projectId: project.id,
-          error: {
-            name: err instanceof Error ? err.name : 'Error',
-            message: errorMessage,
-          },
-        });
-      });
-
-    // `reconcile` is present in the response ONLY when `?wait=true` — the
-    // default (fire-and-forget) response shape below is otherwise unchanged.
-    let reconcile: { newlyFlaky: string[]; newlyResolved: string[] } | { error: string } | undefined;
+    // `reconcile` is present in the response ONLY when `?wait=true`.
+    let reconcile: Reconciled | { error: string } | undefined;
     if (wait) {
       try {
-        const { newlyFlaky, newlyResolved } = await withTimeout(
-          reconcilePromise,
-          RECONCILE_WAIT_TIMEOUT_MS
-        );
-        reconcile = { newlyFlaky, newlyResolved };
+        reconcile = await withTimeout(reconciled, RECONCILE_WAIT_TIMEOUT_MS);
       } catch (err) {
         // The ingest itself already committed successfully — a reconcile
         // failure or timeout under `wait=true` is reported in the body, it
         // never turns a successful upload into a 500.
-        const message = err instanceof Error ? err.message : 'Unknown error';
-        reconcile = { error: message };
+        reconcile = { error: err instanceof Error ? err.message : 'Unknown error' };
       }
-
-      // Await the quarantine DB reconcile too, so an immediate GET
-      // /projects/:id/quarantine reflects promotion/release with no poll —
-      // honoring the same wait=true consistency contract as flaky detection.
-      //
-      // Bound the quarantine DB settle by the same timeout as detection — a
-      // slow reconcile must not hang wait=true past RECONCILE_WAIT_TIMEOUT_MS.
-      // The background quarantinePromise keeps running (its fire-and-forget
-      // .catch remains its durable consumer); we only stop AWAITING it here.
-      await withTimeout(quarantinePromise, RECONCILE_WAIT_TIMEOUT_MS).catch(() => {});
     }
 
     return c.json({

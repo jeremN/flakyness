@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as fc from 'fast-check';
-import { BROKEN_AFTER, computeVerdicts, type VerdictConfig, type VerdictRow } from './verdict';
+import { BROKEN_AFTER, judgeTest, type VerdictConfig, type VerdictRow } from './verdict';
 
 // Property-based tests: fast-check generates the histories. On a failure it
 // prints a seed, a path and the smallest counterexample; pass the first two as
@@ -26,10 +26,10 @@ const config: fc.Arbitrary<VerdictConfig> = fc.record({
   flakeThreshold: fc.double({ min: 0, max: 1, noNaN: true }),
   minRuns: fc.integer({ min: 1, max: 10 }),
 });
-const judge = (rows: VerdictRow[], cfg: VerdictConfig) => computeVerdicts(rows, cfg).get('t');
+const judge = (rows: VerdictRow[], cfg: VerdictConfig) => judgeTest(rows, cfg);
 const ran = (rows: VerdictRow[]) => rows.filter((r) => r.status !== 'skipped');
 
-describe('computeVerdicts properties', () => {
+describe('judgeTest properties', () => {
   it('does not depend on the order of the rows', () => {
     const shuffled = history.chain((rows) =>
       fc.tuple(fc.constant(rows), fc.shuffledSubarray(rows, { minLength: rows.length }))

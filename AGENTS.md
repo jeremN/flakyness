@@ -104,7 +104,7 @@ SvelteKit dashboard. Deep context: `.agent/CONTEXT.md`. API contract:
   `fixtures/ctrf/` holds untouched output of real reporters (except
   `edge-cases`): they stray from the CTRF schema, so check a change against them.
 - **`POST /api/v1/reports` returns `201` before flakiness is recomputed.**
-  `routes/reports.ts` fires `updateFlakyTests()` un-awaited, by design, so
+  `services/post-ingest.ts` runs `updateFlakyTests()` un-awaited, by design, so
   ingest never blocks on recomputation — and `updateFlakyTests` sweeps
   *every* existing `flaky_tests` row for the project (not just names in the
   latest report), so it can resolve an `active` row that has no backing
@@ -115,10 +115,9 @@ SvelteKit dashboard. Deep context: `.agent/CONTEXT.md`. API contract:
   reconcile to land; never `sleep`.
 - **Auto-quarantine lives entirely inside the `ignored` state and is opt-in
   (plan 051).** `reconcileQuarantine()` (`services/quarantine.ts`) runs
-  post-ingest **after** `updateFlakyTests`, chained on the same promise in
-  `routes/reports.ts` — so the reconcile-race caveat above covers it too;
-  under `?wait=true` both are awaited (the quarantine settle bounded by the
-  same `withTimeout`). It runs **Promote** only when a project sets
+  post-ingest **after** `updateFlakyTests`, in the same turn of
+  `services/post-ingest.ts` — so the reconcile-race caveat above covers it too;
+  under `?wait=true` both are awaited, bounded by one `withTimeout`. It runs **Promote** only when a project sets
   `auto_quarantine_enabled` (default **false** ⇒ zero behavior change), but
   **Release** (expired auto-mutes → `active`) runs *unconditionally* so
   nothing stays stuck skipped. Provenance is `flaky_tests.mute_source`:
@@ -343,9 +342,13 @@ SvelteKit dashboard. Deep context: `.agent/CONTEXT.md`. API contract:
   each push, 20,000 Vitest tests once a night), and a run does not say which
   suite it is. `services/changes.ts` recognises it by the tests two runs share.
   Like the verdict, it feeds neither quarantine nor notifications.
-- **`loadWindowResults` holds every result of the window in memory**, about
-  350,000 rows for Consonus. Share strings between rows, and measure the heap
-  before adding a column (`NODE_OPTIONS=--max-old-space-size=200`).
+- **Never load every result of a window in memory**: about 350,000 rows for
+  Consonus, and several uploads or page views overlap. Read them one test at a
+  time with `streamHistories` (`services/window.ts`) and keep a summary of each
+  (`HealthTally`, `TestListing`, `ChangeTracker`), or let Postgres count.
+- **One reconcile at a time per project** (`services/post-ingest.ts`). Uploads
+  that arrive meanwhile share the next turn, so the work after an upload can run
+  once for several of them. Put new post-upload work there, not in the route.
 - **Code that runs inside an audited page must be a plain-JS string**
   (`apps/auditor/src/in-page.ts`), never a TS function passed to
   `page.evaluate`/`addInitScript`: tsx/esbuild's `keepNames` injects a

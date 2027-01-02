@@ -1191,9 +1191,13 @@ or takes longer than 10 seconds does not fail the request — it still returns
 }
 ```
 
-The reconcile itself is triggered exactly once regardless of `wait`; a slow
-or failed reconcile under `?wait=true` keeps running in the background past
-the timeout, same as the default path.
+A slow reconcile under `?wait=true` keeps running in the background past the
+timeout, same as the default path.
+
+**Uploads that overlap share a reconcile**: one runs at a time per project.
+Uploads that arrive meanwhile wait for the next one, which covers them all: each
+gets the same `reconcile` result, and one notification is sent, with the branch
+and commit of the latest upload.
 
 ---
 

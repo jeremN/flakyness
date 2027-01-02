@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { computeVerdicts, type VerdictConfig, type VerdictRow } from './verdict';
+import { judgeTest, type VerdictConfig, type VerdictRow } from './verdict';
 
 const config: VerdictConfig = { defaultBranch: 'main', flakeThreshold: 0.05, minRuns: 3 };
 
@@ -20,9 +20,9 @@ function history(steps: string, opts: { branch?: string; commit?: string; from?:
 }
 
 const judge = (rows: VerdictRow[], over: Partial<VerdictConfig> = {}) =>
-  computeVerdicts(rows, { ...config, ...over }).get('t');
+  judgeTest(rows, { ...config, ...over });
 
-describe('computeVerdicts', () => {
+describe('judgeTest', () => {
   it('calls a test that always passes healthy', () => {
     expect(judge(history('PPPPP'))).toEqual({
       verdict: 'healthy', unstableCommits: 0, totalCommits: 5, consecutiveFailures: 0,
@@ -96,7 +96,7 @@ describe('computeVerdicts', () => {
   });
 
   it('leaves out a test that was only skipped', () => {
-    expect(judge(history('SSS'))).toBeUndefined();
+    expect(judge(history('SSS'))).toBeNull();
   });
 
   it('does not depend on row order', () => {
@@ -109,11 +109,5 @@ describe('computeVerdicts', () => {
     const upload = at(history('FFFP', { commit: 'same' }));
     expect(judge(upload)).toMatchObject({ verdict: 'flaky', consecutiveFailures: 0 });
     expect(judge(upload.reverse())).toMatchObject({ verdict: 'flaky', consecutiveFailures: 0 });
-  });
-
-  it('keeps tests separate', () => {
-    const other = history('FFF').map((row) => ({ ...row, testName: 'u' }));
-    const verdicts = computeVerdicts([...history('PPP'), ...other], config);
-    expect([...verdicts].map(([name, v]) => [name, v.verdict])).toEqual([['t', 'healthy'], ['u', 'broken']]);
   });
 });

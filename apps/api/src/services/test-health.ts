@@ -4,10 +4,11 @@
 import { stripVTControlCharacters } from 'node:util';
 import { and, desc, eq, gte, inArray } from 'drizzle-orm';
 import { db, flakyTests, projects, quarantineEvents, testResults, testRuns } from '../db';
-import { computeChanges, loadTestChanges, NO_CHANGES, type ChangeRow, type TestChanges } from './changes';
-import { computeFlakiness, loadWindowResults, resolveProjectConfig, type ResultRow } from './flakiness';
+import { ChangeTracker, loadTestChanges, NO_CHANGES, type TestChanges } from './changes';
+import { resolveProjectConfig } from './flakiness';
 import { byUrgency, dailyProblems, explainVerdict, loadLastRunAt, muteStates, RECENT_RESULTS } from './health';
-import { computeVerdicts, DEFAULT_BRANCH, type TestVerdict, type VerdictConfig, type VerdictRow } from './verdict';
+import { DEFAULT_BRANCH, judgeTest, type TestVerdict, type VerdictConfig } from './verdict';
+import { streamHistories, windowStart, type TestHistory } from './window';
 
 /** Most results returned in `recent` for the page of one test. */
 export const DETAIL_RESULTS = 40;
@@ -45,60 +46,68 @@ export interface ListedTest extends TestVerdict, TestChanges {
   flakyTestId: string | null;
 }
 
+type JudgedTest = Omit<ListedTest, keyof TestChanges | 'muted' | 'flakyTestId'>;
+
 /**
- * Judge every test in `rows`, most urgent first, muted ones after the tests
- * that need attention or changed. A muted test is listed even without results: CI skips
- * it, so its results leave the window while it stays muted.
+ * Judges tests one at a time, then lists them most urgent first, muted ones
+ * after the tests that need attention or changed. A muted test is listed even
+ * without results: CI skips it, so its results leave the window while it stays
+ * muted.
  */
-export function listTests(
-  rows: (ResultRow & VerdictRow & ChangeRow)[],
-  config: VerdictConfig,
-  tracked: TrackedTest[]
-): ListedTest[] {
-  const verdicts = computeVerdicts(rows, config);
-  // `minRuns: 1`: a test with too few results for a verdict is still listed.
-  const stats = new Map(computeFlakiness(rows, { ...config, windowDays: 0, minRuns: 1 }).map((t) => [t.testName, t]));
-  const changes = computeChanges(rows, config, muteStates(tracked));
-  const trackedByName = new Map(tracked.map((t) => [t.testName, t]));
+export class TestListing {
+  private readonly judgedTests = new Map<string, JudgedTest>();
+  private readonly tracker: ChangeTracker;
 
-  const rowsByTest = new Map<string, VerdictRow[]>([...verdicts.keys()].map((name) => [name, []]));
-  for (const row of rows) rowsByTest.get(row.testName)?.push(row);
+  constructor(
+    private readonly config: VerdictConfig,
+    private readonly tracked: TrackedTest[]
+  ) {
+    this.tracker = new ChangeTracker(config, muteStates(tracked));
+  }
 
-  const names = new Set([
-    ...verdicts.keys(),
-    ...tracked.filter((t) => t.status === 'ignored').map((t) => t.testName),
-  ]);
-  return [...names]
-    .map((testName) => ({
+  add({ testName, testFile, rows }: TestHistory): void {
+    this.tracker.add(testName, rows);
+    const judged = judgeTest(rows, this.config);
+    if (!judged) return;
+    const ran = rows.filter((row) => row.status !== 'skipped');
+    const problems = ran.filter((row) => row.status !== 'passed').length;
+    this.judgedTests.set(testName, {
       testName,
-      judged: verdicts.get(testName) ?? NO_RESULTS,
-      muted: trackedByName.get(testName)?.status === 'ignored',
-      changes: changes.get(testName) ?? NO_CHANGES,
-    }))
-    .sort((a, b) => group(a) - group(b) || byUrgency(a, b))
-    .map(({ testName, judged, muted, changes }) => {
-      const stat = stats.get(testName);
-      const record = trackedByName.get(testName);
-      return {
-        testName,
-        testFile: stat?.testFile || record?.testFile || null,
-        ...judged,
-        ...explainVerdict(rowsByTest.get(testName) ?? [], judged, config.defaultBranch, RECENT_RESULTS),
-        ...changes,
-        totalRuns: stat?.totalRuns ?? 0,
-        flakeRate: stat?.flakeRate ?? null,
-        lastSeen: stat?.lastSeen ?? record?.lastSeen ?? null,
-        muted,
-        flakyTestId: record?.id ?? null,
-      };
+      testFile: testFile || null,
+      ...judged,
+      ...explainVerdict(rows, judged, this.config.defaultBranch, RECENT_RESULTS),
+      totalRuns: ran.length,
+      flakeRate: problems / ran.length,
+      lastSeen: rows.reduce((latest, row) => (row.createdAt > latest ? row.createdAt : latest), rows[0].createdAt),
     });
+  }
+
+  list(): ListedTest[] {
+    const changes = this.tracker.changes();
+    const trackedByName = new Map(this.tracked.map((t) => [t.testName, t]));
+    const mutedNames = this.tracked.filter((t) => t.status === 'ignored').map((t) => t.testName);
+    return [...new Set([...this.judgedTests.keys(), ...mutedNames])]
+      .map((testName): ListedTest => {
+        const record = trackedByName.get(testName);
+        const judged = this.judgedTests.get(testName);
+        return {
+          ...(judged ?? { testName, ...NO_RESULTS, failingSince: null, recent: [], totalRuns: 0, flakeRate: null }),
+          testFile: judged?.testFile ?? record?.testFile ?? null,
+          ...(changes.get(testName) ?? NO_CHANGES),
+          lastSeen: judged?.lastSeen ?? record?.lastSeen ?? null,
+          muted: record?.status === 'ignored',
+          flakyTestId: record?.id ?? null,
+        };
+      })
+      .sort((a, b) => group(a) - group(b) || byUrgency({ testName: a.testName, judged: a }, { testName: b.testName, judged: b }));
+  }
 }
 
 // 0: needs attention, 1: slower or missing, 2: muted, 3: nothing to do.
-function group({ judged, muted, changes }: { judged: TestVerdict; muted: boolean; changes: TestChanges }): number {
-  if (muted) return 2;
-  if (judged.verdict !== 'healthy' && judged.verdict !== 'insufficient-data') return 0;
-  return changes.slowdown || changes.missing ? 1 : 3;
+function group(test: ListedTest): number {
+  if (test.muted) return 2;
+  if (test.verdict !== 'healthy' && test.verdict !== 'insufficient-data') return 0;
+  return test.slowdown || test.missing ? 1 : 3;
 }
 
 /** When each of these muted tests was muted. Legacy mutes have no event. */
@@ -130,8 +139,7 @@ export async function getProjectTests(projectId: string, days?: number) {
   const windowDays = days ?? config.windowDays;
   const defaultBranch = project.defaultBranch ?? DEFAULT_BRANCH;
 
-  const [rows, tracked, lastRunAt] = await Promise.all([
-    loadWindowResults(projectId, windowDays),
+  const [tracked, lastRunAt] = await Promise.all([
     db
       .select({
         id: flakyTests.id,
@@ -145,7 +153,9 @@ export async function getProjectTests(projectId: string, days?: number) {
       .where(eq(flakyTests.projectId, projectId)),
     loadLastRunAt(projectId),
   ]);
-  const tests = listTests(rows, { ...config, defaultBranch }, tracked);
+  const listing = new TestListing({ ...config, defaultBranch }, tracked);
+  for await (const history of streamHistories(projectId, windowStart(windowDays))) listing.add(history);
+  const tests = listing.list();
   const mutedAt = await loadMutedAt(projectId, tests.filter((t) => t.muted).map((t) => t.testName));
 
   return {
@@ -165,8 +175,7 @@ export async function getTestHealth(projectId: string, testName: string) {
   const config = resolveProjectConfig(project);
   const defaultBranch = project.defaultBranch ?? DEFAULT_BRANCH;
   const now = new Date();
-  const cutoff = new Date(now);
-  cutoff.setDate(cutoff.getDate() - config.windowDays);
+  const cutoff = windowStart(config.windowDays, now);
 
   // A test name is only unique within a project: both joins on the project
   // are needed.
@@ -223,7 +232,7 @@ export async function getTestHealth(projectId: string, testName: string) {
     loadLastRunAt(projectId),
   ]);
 
-  const judged = computeVerdicts(rows, { ...config, defaultBranch }).get(testName) ?? NO_RESULTS;
+  const judged = judgeTest(rows, { ...config, defaultBranch }) ?? NO_RESULTS;
   const count = (status: string) => rows.filter((row) => row.status === status).length;
   const [passed, failed, flaky] = [count('passed'), count('failed'), count('flaky')];
   const totalRuns = passed + failed + flaky;

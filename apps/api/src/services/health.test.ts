@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { ATTENTION_CAP, dailyProblems, errorSummary, RECENT_RESULTS, summarizeHealth } from './health';
-import type { VerdictRow } from './verdict';
+import { ATTENTION_CAP, dailyProblems, errorSummary, HealthTally, RECENT_RESULTS } from './health';
+import type { VerdictConfig, VerdictRow } from './verdict';
+import { groupByTest } from './window';
 
 const config = { defaultBranch: 'main', flakeThreshold: 0.05, minRuns: 3 };
 const at = (hour: number) => new Date(Date.UTC(2026, 6, 1, hour));
@@ -12,8 +13,13 @@ function history(testName: string, statuses: string[], branch = 'main', from = 0
   }));
 }
 const none = new Set<string>();
+function summarizeHealth(rows: VerdictRow[], cfg: VerdictConfig, muted: ReadonlySet<string>) {
+  const tally = new HealthTally(cfg, muted);
+  for (const [testName, list] of groupByTest(rows)) tally.add(testName, list);
+  return tally.summary();
+}
 
-describe('summarizeHealth', () => {
+describe('HealthTally', () => {
   it('orders attention broken, failing, then flaky, and counts every test', () => {
     const rows = [
       ...history('ok', ['passed', 'passed', 'passed']),

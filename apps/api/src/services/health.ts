@@ -1,6 +1,6 @@
 // What the dashboard's home page shows: how many tests are in each state,
-// which ones need attention and why. `summarizeHealth` and `dailyProblems` are
-// pure; `getProjectHealth` loads the rows. The Tests page and the page of one
+// which ones need attention and why. `HealthTally` and `dailyProblems` are
+// pure; `getProjectHealth` reads the results. The Tests page and the page of one
 // test are built from the same parts in `test-health.ts`.
 //
 // Like the verdict it is built on, this is read-only: it does not feed
@@ -8,17 +8,18 @@
 import { stripVTControlCharacters } from 'node:util';
 import { and, desc, eq, gte, inArray, isNotNull } from 'drizzle-orm';
 import { db, flakyTests, projects, testResults, testRuns } from '../db';
-import { computeChanges, groupRuns, type MuteState, type TestChanges } from './changes';
-import { loadWindowResults, resolveProjectConfig } from './flakiness';
+import { ChangeTracker, type MuteState, type TestChanges } from './changes';
+import { resolveProjectConfig } from './flakiness';
 import { findStoppedSuites } from './suites';
 import {
-  computeVerdicts,
   DEFAULT_BRANCH,
+  judgeTest,
   type TestVerdict,
   type Verdict,
   type VerdictConfig,
   type VerdictRow,
 } from './verdict';
+import { streamHistories, windowStart } from './window';
 
 /** Most tests returned in `attention`; `attentionCounts` always covers them all. */
 export const ATTENTION_CAP = 50;
@@ -55,7 +56,7 @@ function isAttention(verdict: Verdict): verdict is AttentionVerdict {
 }
 
 // Oldest first, failures before passes at the same instant: the order
-// `computeVerdicts` reads a streak in.
+// `judgeTest` reads a streak in.
 export function byAge(a: VerdictRow, b: VerdictRow): number {
   return (
     a.createdAt.getTime() - b.createdAt.getTime() ||
@@ -102,40 +103,37 @@ export function explainVerdict(rows: VerdictRow[], judged: TestVerdict, defaultB
   };
 }
 
-/** Judge every test in `rows` and list the ones that need attention, worst first. */
-export function summarizeHealth(
-  rows: VerdictRow[],
-  config: VerdictConfig,
-  mutedNames: ReadonlySet<string>
-): HealthSummary {
-  const verdicts = computeVerdicts(rows, config);
-  const counts: Record<Verdict, number> = {
+/** Judges tests one at a time, then lists the ones that need attention, worst first. */
+export class HealthTally {
+  private readonly counts: Record<Verdict, number> = {
     broken: 0, failing: 0, flaky: 0, healthy: 0, 'insufficient-data': 0,
   };
-  const attentionCounts: Record<AttentionVerdict, number> = { broken: 0, failing: 0, flaky: 0 };
-  const selected: { testName: string; judged: TestVerdict; verdict: AttentionVerdict }[] = [];
+  private readonly attentionCounts: Record<AttentionVerdict, number> = { broken: 0, failing: 0, flaky: 0 };
+  private readonly selected: { testName: string; judged: TestVerdict; test: AttentionTest }[] = [];
+  private totalTests = 0;
 
-  for (const [testName, judged] of verdicts) {
-    counts[judged.verdict]++;
-    if (!isAttention(judged.verdict) || mutedNames.has(testName)) continue;
-    attentionCounts[judged.verdict]++;
-    selected.push({ testName, judged, verdict: judged.verdict });
+  constructor(
+    private readonly config: VerdictConfig,
+    private readonly mutedNames: ReadonlySet<string>
+  ) {}
+
+  /** `rows` are all the results of this test. */
+  add(testName: string, rows: VerdictRow[]): void {
+    const judged = judgeTest(rows, this.config);
+    if (!judged) return;
+    this.totalTests++;
+    this.counts[judged.verdict]++;
+    const { verdict } = judged;
+    if (!isAttention(verdict) || this.mutedNames.has(testName)) return;
+    this.attentionCounts[verdict]++;
+    const explained = explainVerdict(rows, judged, this.config.defaultBranch, RECENT_RESULTS);
+    this.selected.push({ testName, judged, test: { testName, ...judged, verdict, ...explained } });
   }
 
-  selected.sort(byUrgency);
-  const kept = selected.slice(0, ATTENTION_CAP);
-
-  const rowsByTest = new Map<string, VerdictRow[]>(kept.map(({ testName }) => [testName, []]));
-  for (const row of rows) rowsByTest.get(row.testName)?.push(row);
-
-  const attention = kept.map(({ testName, judged, verdict }): AttentionTest => ({
-    testName,
-    ...judged,
-    verdict,
-    ...explainVerdict(rowsByTest.get(testName)!, judged, config.defaultBranch, RECENT_RESULTS),
-  }));
-
-  return { totalTests: verdicts.size, counts, attentionCounts, attention };
+  summary(): HealthSummary {
+    const attention = this.selected.sort(byUrgency).slice(0, ATTENTION_CAP).map(({ test }) => test);
+    return { totalTests: this.totalTests, counts: this.counts, attentionCounts: this.attentionCounts, attention };
+  }
 }
 
 export interface DailyProblems {
@@ -215,8 +213,7 @@ export async function getProjectHealth(projectId: string) {
   const now = new Date();
   const dailyCutoff = new Date(now.getTime() - DAILY_DAYS * 86_400_000);
 
-  const [rows, tracked, recentRuns, lastRunAt] = await Promise.all([
-    loadWindowResults(projectId, windowDays),
+  const [tracked, recentRuns, lastRunAt] = await Promise.all([
     db
       .select({
         id: flakyTests.id,
@@ -235,15 +232,20 @@ export async function getProjectHealth(projectId: string) {
 
   const trackedByName = new Map(tracked.map((t) => [t.testName, t]));
   const mutedNames = tracked.filter((t) => t.status === 'ignored').map((t) => t.testName).sort();
-  const summary = summarizeHealth(rows, { defaultBranch, flakeThreshold, minRuns }, new Set(mutedNames));
-  const runs = groupRuns(rows, defaultBranch);
-  const changes = computeChanges(rows, { defaultBranch, minRuns }, muteStates(tracked), runs);
-  const stopped = findStoppedSuites(runs, minRuns);
-  const fileByName = stopped.length > 0 ? new Map(rows.map((row) => [row.testName, row.testFile])) : null;
+  const start = windowStart(windowDays, now);
+  const tally = new HealthTally({ defaultBranch, flakeThreshold, minRuns }, new Set(mutedNames));
+  const tracker = new ChangeTracker({ defaultBranch, minRuns }, muteStates(tracked));
+  const fileByName = new Map<string, string | null>();
+  for await (const { testName, testFile, rows } of streamHistories(projectId, start)) {
+    tally.add(testName, rows);
+    tracker.add(testName, rows);
+    fileByName.set(testName, testFile);
+  }
+  const summary = tally.summary();
+  const changes = tracker.changes();
+  const stopped = findStoppedSuites(tracker.runs(), minRuns);
 
   const names = summary.attention.map((t) => t.testName);
-  const windowStart = new Date(now);
-  windowStart.setDate(windowStart.getDate() - windowDays);
   const errors = names.length
     ? await db
         .selectDistinctOn([testResults.testName], {
@@ -255,7 +257,7 @@ export async function getProjectHealth(projectId: string) {
         .where(
           and(
             eq(testRuns.projectId, projectId),
-            gte(testResults.createdAt, windowStart),
+            gte(testResults.createdAt, start),
             inArray(testResults.testName, names),
             isNotNull(testResults.errorMessage)
           )
@@ -279,7 +281,7 @@ export async function getProjectHealth(projectId: string) {
     })),
     muted: { total: mutedNames.length, firstName: mutedNames[0] ?? null },
     ...summarizeChanges(changes),
-    stoppedSuites: stopped.map(({ firstTest, ...suite }) => ({ ...suite, firstTest, firstFile: fileByName?.get(firstTest) ?? null })),
+    stoppedSuites: stopped.map(({ firstTest, ...suite }) => ({ ...suite, firstTest, firstFile: fileByName.get(firstTest) ?? null })),
     daily: dailyProblems(recentRuns, DAILY_DAYS, now),
   };
 }

@@ -732,7 +732,7 @@ Resolved by `main`'s hardening pass (`d613f00`): UUID param validation, admin-to
 
 **Open / optional:**
 - ✅ ~~TypeScript 7 for the API~~ (Complete — Plan 023: `apps/api` is on TS 7, `ignoreDeprecations` removed from root tsconfig since `tsc --noEmit` and `pnpm build` both pass clean under TS 7 without it; `apps/dashboard` stays on TS 6, fenced in `.github/dependabot.yml`, until svelte-check supports TS 7 — blocked on TS 7.1, ~Oct 2026, see AGENTS.md / `sveltejs/language-tools#2733`). Still open: consider `noUncheckedIndexedAccess`.
-- ⏳ `analyzeFlakiness` still aggregates in memory — fine at current scale; push to SQL `GROUP BY` if datasets grow large.
+- ✅ Detection is a SQL `GROUP BY`, and the pages read the window one test at a time (`services/window.ts`).
 
 **Ops / scaling notes:**
 - `main` is **branch-protected**: PRs + green CI (Lint, Type Check, Tests, Build, Docker Build) required to merge. `enforce_admins` is off, so the owner can bypass in emergencies — flip it on for strict enforcement.

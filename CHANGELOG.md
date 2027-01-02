@@ -1,13 +1,17 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 (2027-01-02)
 
-No database migration. Update the API before the dashboard.
+Warnings about tests that got slower, tests that stopped running, and suites
+that are no longer sent. No database migration. Update the API before the dashboard.
 
 - The dashboard flags the tests that got slower and those that stopped running,
   on the overview page, in two new filters of the Tests page, and on the page of
   each test. The rules are in `docs/API.md`, "Slower and missing tests".
-- `GET /api/v1/projects/:id/health` also returns `slower` and `missing`.
+- The overview page warns when a whole test suite is no longer sent while others
+  still are.
+- `GET /api/v1/projects/:id/health` also returns `slower`, `missing` and
+  `stoppedSuites`.
   `GET /api/v1/projects/:id/tests` and `GET /api/v1/tests/:name/health` also
   return `slowdown` and `missing`.
 

@@ -8,8 +8,9 @@
 import { stripVTControlCharacters } from 'node:util';
 import { and, desc, eq, gte, inArray, isNotNull } from 'drizzle-orm';
 import { db, flakyTests, projects, testResults, testRuns } from '../db';
-import { computeChanges, type MuteState, type TestChanges } from './changes';
+import { computeChanges, groupRuns, type MuteState, type TestChanges } from './changes';
 import { loadWindowResults, resolveProjectConfig } from './flakiness';
+import { findStoppedSuites } from './suites';
 import {
   computeVerdicts,
   DEFAULT_BRANCH,
@@ -235,7 +236,10 @@ export async function getProjectHealth(projectId: string) {
   const trackedByName = new Map(tracked.map((t) => [t.testName, t]));
   const mutedNames = tracked.filter((t) => t.status === 'ignored').map((t) => t.testName).sort();
   const summary = summarizeHealth(rows, { defaultBranch, flakeThreshold, minRuns }, new Set(mutedNames));
-  const changes = computeChanges(rows, { defaultBranch, minRuns }, muteStates(tracked));
+  const runs = groupRuns(rows, defaultBranch);
+  const changes = computeChanges(rows, { defaultBranch, minRuns }, muteStates(tracked), runs);
+  const stopped = findStoppedSuites(runs, minRuns);
+  const fileByName = stopped.length > 0 ? new Map(rows.map((row) => [row.testName, row.testFile])) : null;
 
   const names = summary.attention.map((t) => t.testName);
   const windowStart = new Date(now);
@@ -275,6 +279,7 @@ export async function getProjectHealth(projectId: string) {
     })),
     muted: { total: mutedNames.length, firstName: mutedNames[0] ?? null },
     ...summarizeChanges(changes),
+    stoppedSuites: stopped.map(({ firstTest, ...suite }) => ({ ...suite, firstTest, firstFile: fileByName?.get(firstTest) ?? null })),
     daily: dailyProblems(recentRuns, DAILY_DAYS, now),
   };
 }

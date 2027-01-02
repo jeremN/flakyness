@@ -783,8 +783,8 @@ feed quarantine or notifications. They are `null` for a muted test.
   running. It ends when the test runs again, or as its last runs leave the
   window.
 
-A suite that stops being sent altogether is not reported: no later run tells
-that its tests should have been there.
+The tests of a suite that is no longer sent at all are not `missing`: see
+`stoppedSuites` in [Get Project Health](#get-project-health).
 
 #### Get Project Health
 
@@ -823,6 +823,15 @@ exist.
   "muted": { "total": 1, "firstName": "Home > loads under 3 seconds" },
   "slower": { "total": 1, "firstName": "Search > finds a product" },
   "missing": { "total": 0, "firstName": null },
+  "stoppedSuites": [
+    {
+      "lastRunId": "uuid",
+      "lastRunAt": "2024-12-06T02:00:00.000Z",
+      "tests": 1200,
+      "firstTest": "Cart > adds an item",
+      "firstFile": "src/cart.test.ts"
+    }
+  ],
   "daily": [
     { "date": "2024-12-10", "runs": 0, "failed": null, "retried": null },
     { "date": "2024-12-11", "runs": 4, "failed": 7, "retried": 6 }
@@ -843,6 +852,15 @@ exist.
   when the test has no flaky-test record.
 - `slower` and `missing` count the tests with a
   [slowdown or an absence](#slower-and-missing-tests).
+- `stoppedSuites` lists the suites that are no longer sent to the default
+  branch while the project still sends others, largest first. A suite is
+  recognised by the tests its runs share. It is listed after at least `minRuns`
+  runs (never fewer than 2), then a silence of 3 days or more that is also 1.5
+  times longer than any earlier one. The silence is measured up to the latest run
+  of the project: when nothing arrives at all, only `lastRunAt` tells. `tests`
+  counts those of its last run, and `firstTest` and `firstFile` help to
+  recognise it. A suite leaves the list when it arrives again, or as its runs
+  leave the window.
 - `daily` holds 14 UTC days, today last, all branches together. `failed` and
   `retried` are `null`, not `0`, on a day without runs.
 

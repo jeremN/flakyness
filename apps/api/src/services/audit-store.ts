@@ -1,6 +1,7 @@
-import { and, desc, eq, lt } from 'drizzle-orm';
+import { and, desc, eq, lt, max } from 'drizzle-orm';
 import { db, auditRuns, auditResults } from '../db';
 import type { ComparableResult } from './audits';
+import { BRANCHES_CAP } from './runs';
 
 /**
  * DB reads shared by the audit ingest route (routes/audits.ts) and the audit
@@ -47,4 +48,16 @@ export async function findPreviousAuditRun(
     .orderBy(desc(auditRuns.createdAt))
     .limit(1);
   return prev ?? null;
+}
+
+/** The audited branches of a project, the most recently audited first. */
+export async function listAuditedBranches(projectId: string): Promise<string[]> {
+  const rows = await db
+    .select({ branch: auditRuns.branch })
+    .from(auditRuns)
+    .where(eq(auditRuns.projectId, projectId))
+    .groupBy(auditRuns.branch)
+    .orderBy(desc(max(auditRuns.createdAt)), auditRuns.branch)
+    .limit(BRANCHES_CAP);
+  return rows.map((row) => row.branch);
 }

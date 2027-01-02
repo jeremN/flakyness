@@ -1232,7 +1232,8 @@ GET /api/v1/projects/:id/audits?branch=main&limit=30
 
 Read-authenticated like every project read (`readAuth` + team scope). Newest
 first, each run with its per-category mean `scores` (`null` = unmeasured) —
-the data behind a score-over-time chart.
+the data behind a score-over-time chart. `branches` lists the audited branches,
+the most recently audited first and at most 100, whatever the `branch` filter.
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
@@ -1246,7 +1247,9 @@ the data behind a score-over-time chart.
       "startedAt": "…", "finishedAt": "…", "createdAt": "…",
       "pageCount": 40, "failedPages": 0,
       "scores": { "a11y": 0.94, "seo": 0.97, "perf": 0.71 } }
-  ]
+  ],
+  "branches": ["main"],
+  "defaultBranch": "main"
 }
 ```
 
@@ -1273,11 +1276,13 @@ capped at 2000 with `truncated: true` (a valid report holds at most 1500).
   ],
   "truncated": false,
   "previousRunId": "…",
+  "previousScores": { "a11y": 0.71, "seo": 0.75, "perf": 0.95 },
   "regressions": [ … ]
 }
 ```
 
-`results[].score` is the stored decimal as a **string** (`"0.3462"`), like
+`previousScores` holds the mean scores of the previous run, `null` when there is
+none. `results[].score` is the stored decimal as a **string** (`"0.3462"`), like
 every decimal column in this API; `run.scores` means are numbers.
 
 ---

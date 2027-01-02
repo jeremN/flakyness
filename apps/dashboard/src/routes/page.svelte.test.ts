@@ -37,7 +37,7 @@ const run = (over: Partial<TestRun>): TestRun => ({
 });
 const data = (over: Record<string, unknown> = {}) => ({
   projects: [project], selectedProject: project, apiError: null, user: null, teams: [], activeTeam: null,
-  health: health(), recentRuns: [run({})], canManage: true, now: NOW, ...over,
+  health: health(), recentRuns: [run({})], latestAudit: null, canManage: true, now: NOW, ...over,
 });
 const show = (over: Record<string, unknown> = {}) => render(Page, { props: { data: data(over) } });
 
@@ -151,5 +151,15 @@ describe('+page (overview)', () => {
     await show({ health: problems });
     await expect.element(page.getByRole('link', { name: 'invoice' })).toBeInTheDocument();
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
+  });
+
+  it('shows the scores of the latest audit only when there is one', async () => {
+    const screen = await show();
+    await expect.element(page.getByText('Latest audit')).not.toBeInTheDocument();
+    await screen.unmount();
+    await show({
+      latestAudit: { id: 'a1', branch: 'main', createdAt: '2026-07-10T11:00:00Z', scores: { a11y: 0.93, seo: 1, perf: null } },
+    });
+    await expect.element(page.getByRole('link', { name: /Accessibility 93 SEO 100/ })).toHaveAttribute('href', '/audits/a1?project=p1');
   });
 });

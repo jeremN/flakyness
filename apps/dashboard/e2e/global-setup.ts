@@ -29,6 +29,9 @@ const NEW_PASSWORD = 'e2e-suite-storage-state-password';
 // not what Playwright actually emits.
 const FIXTURE_PATH = resolve(__dirname, '../../api/fixtures/real-report.json');
 
+// Real output of apps/auditor, for the same reason.
+const AUDIT_FIXTURE_PATH = resolve(__dirname, '../../api/fixtures/audit-report.json');
+
 // Read by every spec (via ./seed.ts) and by the specs' assertions. NOT
 // committed — see .gitignore. Contains no secret: the project's ingest
 // token is used once, in-memory, right here, and never written to disk.
@@ -234,6 +237,23 @@ export default async function globalSetup(): Promise<void> {
   }
 
   await waitForActiveFlakyTest(project.id, 20_000);
+
+  // The same audit twice, the first time without the problems it found.
+  const audit = JSON.parse(readFileSync(AUDIT_FIXTURE_PATH, 'utf-8'));
+  const cleanAudit = structuredClone(audit);
+  for (const auditedPage of cleanAudit.pages) {
+    for (const check of auditedPage.checks) Object.assign(check, { score: 1, issues: [] });
+  }
+  for (const body of [cleanAudit, audit]) {
+    const res = await fetch(`${API_URL}/api/v1/audits?branch=main`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (res.status !== 201) {
+      throw new Error(`Seed audit failed (${res.status}): ${await readBodyForError(res)}`);
+    }
+  }
 
   mkdirSync(dirname(SEED_PATH), { recursive: true });
   writeFileSync(

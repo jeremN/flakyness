@@ -13,7 +13,7 @@ import { readAuth } from '../middleware/auth';
 import { resolveAccess, getAccess, uuidSchema } from '../middleware/access';
 import { scopesProjectList, canReadProject } from '../services/auth/access';
 import { compareAuditResults, summarizeScores } from '../services/audits';
-import { findPreviousAuditRun, loadComparableResults } from '../services/audit-store';
+import { findPreviousAuditRun, listAuditedBranches, loadComparableResults } from '../services/audit-store';
 
 const projectsRouter = new Hono();
 
@@ -626,7 +626,8 @@ projectsRouter.get(
  *
  * Recent quality-audit runs (plan 060), newest first, each with its mean
  * score per category — the data behind a score-over-time chart. A category
- * with no scored result in a run is `null`, never `0`.
+ * with no scored result in a run is `null`, never `0`. Also returns the
+ * branches to filter by, whatever `branch` is.
  *
  * Query params:
  *   - branch: only runs on this branch (default: all branches)
@@ -645,7 +646,7 @@ projectsRouter.get(
     const projectId = parsed.data;
 
     const [project] = await db
-      .select({ id: projects.id })
+      .select({ id: projects.id, defaultBranch: projects.defaultBranch })
       .from(projects)
       .where(eq(projects.id, projectId))
       .limit(1);
@@ -689,8 +690,12 @@ projectsRouter.get(
       .orderBy(desc(auditRuns.createdAt))
       .limit(limit);
 
+    const filters = {
+      branches: await listAuditedBranches(projectId),
+      defaultBranch: project.defaultBranch ?? DEFAULT_BRANCH,
+    };
     if (runs.length === 0) {
-      return c.json({ runs: [] });
+      return c.json({ runs: [], ...filters });
     }
 
     const scoreRows = await db
@@ -711,6 +716,7 @@ projectsRouter.get(
 
     return c.json({
       runs: runs.map((run) => ({ ...run, scores: summarizeScores(byRun.get(run.id) ?? []) })),
+      ...filters,
     });
   }
 );
@@ -720,7 +726,7 @@ projectsRouter.get(
  *
  * One audit run with every check result, plus `regressions` against the
  * previous run on the same branch (`previousRunId`, null when this is the
- * first). Scoped by BOTH ids in one WHERE — a runId from another project 404s
+ * first) and its `previousScores`. Scoped by BOTH ids in one WHERE — a runId from another project 404s
  * (same confused-deputy shape as GET /:id/runs/:runId; plan 031).
  */
 projectsRouter.get(
@@ -781,9 +787,7 @@ projectsRouter.get(
     const results = truncated ? rows.slice(0, AUDIT_RESULTS_CAP) : rows;
 
     const previous = await findPreviousAuditRun(run.projectId, run.branch, run.createdAt);
-    const regressions = previous
-      ? compareAuditResults(await loadComparableResults(previous.id), results)
-      : [];
+    const baseline = previous ? await loadComparableResults(previous.id) : null;
 
     const { projectId: _projectId, ...runBody } = run;
     return c.json({
@@ -791,7 +795,8 @@ projectsRouter.get(
       results,
       truncated,
       previousRunId: previous?.id ?? null,
-      regressions,
+      previousScores: baseline ? summarizeScores(baseline) : null,
+      regressions: baseline ? compareAuditResults(baseline, results) : [],
     });
   }
 );

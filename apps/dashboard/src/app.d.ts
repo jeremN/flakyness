@@ -47,6 +47,68 @@ export interface RunList {
   lastRunAt: string | null;
 }
 
+export type AuditCategory = 'a11y' | 'seo' | 'perf';
+
+/** Means from 0 to 1. `null`: not measured. */
+export type AuditScores = Record<AuditCategory, number | null>;
+
+export interface AuditRun {
+  id: string;
+  branch: string;
+  commitSha: string | null;
+  pipelineId: string | null;
+  startedAt: string | null;
+  finishedAt: string | null;
+  createdAt: string;
+  // One per address and device.
+  pageCount: number;
+  failedPages: number;
+  scores: AuditScores;
+}
+
+// GET /api/v1/projects/:id/audits
+export interface AuditList {
+  runs: AuditRun[];
+  // The most recently audited first, whatever the branch filter.
+  branches: string[];
+  defaultBranch: string;
+}
+
+export type AuditSeverity = 'critical' | 'serious' | 'moderate' | 'minor' | 'info';
+
+interface AuditPlace {
+  url: string;
+  device: string;
+}
+
+export interface AuditResult extends AuditPlace {
+  category: AuditCategory;
+  score: string | null;
+  metrics: Record<string, number> | null;
+  issues: { id: string; severity: AuditSeverity; message: string; count?: number }[];
+}
+
+// Mirrors apps/api/src/services/audits.ts.
+export type AuditRegression = AuditPlace & { category: AuditCategory } & (
+    | { kind: 'score'; previous: number; current: number }
+    | { kind: 'metric'; metric: string; previous: number; current: number }
+    | { kind: 'new_issue'; issueId: string; severity: AuditSeverity; message: string }
+  );
+
+// GET /api/v1/projects/:id/audits/:runId
+export interface AuditDetail {
+  run: AuditRun & {
+    pageErrors: (AuditPlace & { error: string })[] | null;
+    toolName: string | null;
+    toolVersion: string | null;
+  };
+  results: AuditResult[];
+  truncated: boolean;
+  previousRunId: string | null;
+  previousScores: AuditScores | null;
+  regressions: AuditRegression[];
+}
+
 // Mirrors apps/api/src/services/verdict.ts.
 export type Verdict = 'healthy' | 'flaky' | 'broken' | 'failing' | 'insufficient-data';
 

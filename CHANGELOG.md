@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+No database migration. Update the API before the dashboard.
+
+- New Audits page: the accessibility, SEO and performance scores of a branch over
+  time, and the page of each audit with what got worse, every issue and the
+  scores of each page. The overview page shows the latest audit of the default branch.
+- `GET /api/v1/projects/:id/audits` also returns `branches` and `defaultBranch`.
+  `GET /api/v1/projects/:id/audits/:runId` also returns `previousScores`.
+
 ## 0.3.0 (2027-01-02)
 
 Warnings about tests that got slower, tests that stopped running, and suites

@@ -8,12 +8,15 @@
   import HealthSummary from '#lib/components/home/HealthSummary.svelte';
   import LatestRuns from '#lib/components/home/LatestRuns.svelte';
   import WaitingForReport from '#lib/components/home/WaitingForReport.svelte';
+  import { healthNotes } from '#lib/health.js';
 
   interface Props {
     data: PageData;
   }
 
   let { data }: Props = $props();
+
+  const notes = $derived(data.health ? healthNotes(data.health) : []);
 </script>
 
 <svelte:head>
@@ -62,23 +65,21 @@
           <ErrorState message="Couldn't load the latest runs." onRetry={() => invalidateAll()} />
         </section>
       {/if}
-      {#if data.health.muted.total > 0}
+      {#each notes as note (note.state)}
         <a
-          href="/tests?state=muted&project={data.selectedProject.id}"
+          href="/tests?state={note.state}&project={data.selectedProject.id}"
           class="card flex items-center gap-3 px-4 py-3.5 hover:bg-subtle"
         >
-          <Icon name="bell-off" class="text-fg-muted" />
+          <Icon name={note.look.icon} class={note.look.text === 'text-fg' ? 'text-fg-muted' : note.look.text} />
           <span class="min-w-0 flex-1">
-            <span class="block text-[13px] font-medium">
-              {data.health.muted.total === 1 ? '1 test is muted' : `${data.health.muted.total} tests are muted`}
-            </span>
-            {#if data.health.muted.total === 1}
-              <span class="block truncate text-xs text-fg-muted">{data.health.muted.firstName}</span>
+            <span class="block text-[13px] font-medium">{note.text}</span>
+            {#if note.detail}
+              <span class="block truncate text-xs text-fg-muted">{note.detail}</span>
             {/if}
           </span>
           <Icon name="chevron-right" size={15} class="text-fg-subtle" />
         </a>
-      {/if}
+      {/each}
     </div>
   </div>
 {/if}

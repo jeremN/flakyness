@@ -21,7 +21,7 @@ const history = [
 const health = (over: Partial<TestHealth> = {}): TestHealth => ({
   testName: 'search works', windowDays: 14, minRuns: 3, flakeThreshold: 0.05, defaultBranch: 'main',
   lastRunAt: '2026-07-10T11:48:00Z', verdict: 'flaky', unstableCommits: 2, totalCommits: 12, consecutiveFailures: 1,
-  failingSince: null, recent: ['passed', 'flaky', 'failed'], totalRuns: 12, passed: 10, failed: 1, flaky: 1,
+  failingSince: null, slowdown: null, missing: null, recent: ['passed', 'flaky', 'failed'], totalRuns: 12, passed: 10, failed: 1, flaky: 1,
   flakeRate: 1 / 6, avgDurationMs: 1200, lastPassedAt: '2026-07-09T00:00:00Z', flakyTestId: 'f1', muted: null,
   latestFailure: {
     runId: 'run-1', branch: 'main', commitSha: 'abcdef1234', createdAt: '2026-07-10T11:48:00Z', status: 'failed',
@@ -59,6 +59,15 @@ describe('tests/[testName]/+page', () => {
     await expect.element(page.getByText('Jul 9: no runs')).toBeInTheDocument();
     await expect.element(page.getByText('@search')).toBeInTheDocument();
     await expect.element(page.getByText('ABC-1')).toBeInTheDocument();
+  });
+
+  it('adds what changed to the verdict', async () => {
+    const screen = await show({ health: health({ slowdown: { beforeMs: 1000, nowMs: 3000, since: '2026-07-08T10:00:00Z' } }) });
+    await expect.element(page.getByText(/Slower 1\.0s before, 3\.0s now, since Jul 8/)).toBeInTheDocument();
+    await expect.element(page.getByText('Unstable')).toBeInTheDocument();
+    screen.unmount();
+    await show({ health: health({ missing: { lastSeen: '2026-07-07T10:00:00Z', missedRuns: 4 } }) });
+    await expect.element(page.getByText(/Missing Absent from the last 4 runs of its suite, last seen Jul 7/)).toBeInTheDocument();
   });
 
   it('shows the error first, then its stack trace on demand', async () => {

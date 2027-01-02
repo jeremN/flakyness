@@ -1,5 +1,5 @@
 import type { AttentionVerdict, ProjectHealth, TestRun } from '../app.d';
-import { shortDay } from './verdict';
+import { MISSING_LOOK, MUTED_LOOK, shortDay, SLOWER_LOOK } from './verdict';
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -23,6 +23,19 @@ export function healthHeadline(
   if (counts['insufficient-data'] === totalTests) return 'Too early to tell';
   if (counts['insufficient-data'] > 0) return 'No known problems';
   return totalTests === 1 ? 'The only test is healthy' : `All ${totalTests} tests are healthy`;
+}
+
+/** The links under the problems of the home page: what changed, and what is muted. */
+export function healthNotes({ slower, missing, muted }: Pick<ProjectHealth, 'slower' | 'missing' | 'muted'>) {
+  const notes = [
+    { state: 'slower', look: SLOWER_LOOK, ...slower, text: `${plural(slower.total, 'test')} got slower` },
+    { state: 'missing', look: MISSING_LOOK, ...missing, text: `${plural(missing.total, 'test')} stopped running` },
+    { state: 'muted', look: MUTED_LOOK, ...muted, text: plural(muted.total, 'test is muted', 'tests are muted') },
+  ];
+  return notes
+    .filter((note) => note.total > 0)
+    // With several tests, one name would read as if it were the only one.
+    .map(({ state, look, text, total, firstName }) => ({ state, look, text, detail: total === 1 ? firstName : null }));
 }
 
 /** "now", "12 min", "6 h", "3 d", then a date once a week has passed. */

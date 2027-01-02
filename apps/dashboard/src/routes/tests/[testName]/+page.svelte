@@ -15,7 +15,9 @@
   import { limitLabel, muteNote, resultDetail } from '#lib/test-detail.js';
   import { resultLook } from '#lib/status.js';
   import { problemRate } from '#lib/test-list.js';
-  import { MUTED_LOOK, verdictLook, verdictReason } from '#lib/verdict.js';
+  import {
+    MISSING_LOOK, missingReason, MUTED_LOOK, SLOWER_LOOK, slowdownReason, verdictLook, verdictReason,
+  } from '#lib/verdict.js';
 
   interface Props {
     data: PageData;
@@ -46,6 +48,13 @@
   const action = $derived(formActionHref(page.url, 'setStatus'));
   const canMuteThis = $derived(
     data.canMute && health?.flakyTestId && (health.muted || health.verdict !== 'healthy')
+  );
+  const change = $derived(
+    health?.missing
+      ? { look: MISSING_LOOK, text: missingReason(health.missing) }
+      : health?.slowdown
+        ? { look: SLOWER_LOOK, text: slowdownReason(health.slowdown) }
+        : null
   );
   const counts = $derived(
     health
@@ -114,6 +123,12 @@
                 ? ` over the last ${health.windowDays} days`
                 : ''}
             </p>
+            {#if change}
+              <p class="mt-1 flex items-start gap-1.5 text-[13px] text-fg-muted">
+                <Icon name={change.look.icon} size={15} class="mt-0.5 {change.look.text}" />
+                <span><span class="mr-1 font-medium {change.look.text}">{change.look.label}</span> {change.text}</span>
+              </p>
+            {/if}
           {/if}
         </div>
         {#if canMuteThis && health?.flakyTestId}

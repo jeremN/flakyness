@@ -1,4 +1,5 @@
-import type { ListedTest, Verdict } from '../app.d';
+import type { ListedTest, TestChanges, Verdict } from '../app.d';
+import { formatDuration } from './format';
 import type { IconName } from './icons';
 
 interface Look {
@@ -19,6 +20,9 @@ const VERDICTS: Record<Verdict, Look> = {
 };
 export const MUTED_LOOK: Look = { label: 'Muted', icon: 'bell-off', text: 'text-fg', tile: 'bg-subtle text-fg-muted' };
 
+export const SLOWER_LOOK: Look = { label: 'Slower', icon: 'timer', text: 'text-warning-text', tile: 'bg-warning-soft text-warning-text' };
+export const MISSING_LOOK: Look = { label: 'Missing', icon: 'search-x', text: 'text-warning-text', tile: 'bg-warning-soft text-warning-text' };
+
 /** Most urgent first. */
 export const ALL_VERDICTS = Object.keys(VERDICTS) as Verdict[];
 
@@ -35,6 +39,15 @@ const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 /** "Dec 31". In UTC, like the API's days, so the server and the browser agree. */
 export function shortDay(date: string): string {
   return new Date(date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+}
+
+/** "1.0s before, 3.0s now, since Dec 31" */
+export function slowdownReason({ beforeMs, nowMs, since }: NonNullable<TestChanges['slowdown']>): string {
+  return `${formatDuration(beforeMs)} before, ${formatDuration(nowMs)} now, since ${shortDay(since)}`;
+}
+
+export function missingReason({ lastSeen, missedRuns }: NonNullable<TestChanges['missing']>): string {
+  return `Absent from the last ${missedRuns} runs of its suite, last seen ${shortDay(lastSeen)}`;
 }
 
 type Evidence = Pick<

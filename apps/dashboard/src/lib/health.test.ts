@@ -1,11 +1,25 @@
 import { describe, expect, it } from 'vitest';
 import {
-  dayLabel, healthHeadline, lastRunLabel, recentLabel, runOutcome, shortAge,
+  dayLabel, healthHeadline, healthNotes, lastRunLabel, recentLabel, runOutcome, shortAge,
 } from './health';
 import type { ProjectHealth } from '../app.d';
 
 const NOW = Date.parse('2026-07-10T12:00:00Z');
 const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
+
+it('healthNotes names a test only when it is the only one', () => {
+  const none = { total: 0, firstName: null };
+  const notes = (over: Partial<Parameters<typeof healthNotes>[0]>) =>
+    healthNotes({ slower: none, missing: none, muted: none, ...over }).map((n) => [n.state, n.text, n.detail]);
+  expect(notes({})).toEqual([]);
+  expect(notes({
+    slower: { total: 1, firstName: 'a' }, missing: { total: 12, firstName: 'b' }, muted: { total: 2, firstName: 'c' },
+  })).toEqual([
+    ['slower', '1 test got slower', 'a'],
+    ['missing', '12 tests stopped running', null],
+    ['muted', '2 tests are muted', null],
+  ]);
+});
 
 describe('healthHeadline', () => {
   const headline = (

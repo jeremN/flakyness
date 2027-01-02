@@ -1,5 +1,6 @@
 import { eq, and, gte, sql, desc, inArray } from 'drizzle-orm';
 import { db, testResults, testRuns, flakyTests, projects } from '../db';
+import type { ChangeRow } from './changes';
 import { computeVerdicts, type TestVerdict, type VerdictRow } from './verdict';
 
 export interface FlakinessConfig {
@@ -144,22 +145,28 @@ export function computeFlakiness(
   return flakiness;
 }
 
-/** Every result of a project within the window, newest first. */
+/**
+ * Every result of a project within the window, newest first.
+ *
+ * A nightly suite of 20,000 tests makes several hundred thousand rows here, so
+ * what many rows have in common is kept in memory once: the run is not joined
+ * to each row, and equal names share one string.
+ */
 export async function loadWindowResults(
   projectId: string,
   windowDays: number
-): Promise<(ResultRow & VerdictRow)[]> {
+): Promise<(ResultRow & VerdictRow & ChangeRow)[]> {
   const cutoffDate = new Date();
   cutoffDate.setDate(cutoffDate.getDate() - windowDays);
 
-  return db
+  const results = await db
     .select({
       testName: testResults.testName,
       testFile: testResults.testFile,
       status: testResults.status,
+      durationMs: testResults.durationMs,
       createdAt: testResults.createdAt,
-      branch: testRuns.branch,
-      commitSha: testRuns.commitSha,
+      testRunId: testResults.testRunId,
     })
     .from(testResults)
     .innerJoin(testRuns, eq(testResults.testRunId, testRuns.id))
@@ -170,6 +177,40 @@ export async function loadWindowResults(
       )
     )
     .orderBy(desc(testResults.createdAt));
+
+  // After the results, so that every run they name is known. Only a run
+  // deleted in between is not, and its results are gone with it.
+  const runs = new Map(
+    (
+      await db
+        .select({ id: testRuns.id, branch: testRuns.branch, commitSha: testRuns.commitSha })
+        .from(testRuns)
+        .where(eq(testRuns.projectId, projectId))
+    ).map((run) => [run.id, run])
+  );
+  const strings = new Map<string, string>();
+  const shared = (text: string): string => {
+    const known = strings.get(text);
+    if (known === undefined) strings.set(text, text);
+    return known ?? text;
+  };
+
+  const rows: (ResultRow & VerdictRow & ChangeRow)[] = [];
+  for (const result of results) {
+    const run = runs.get(result.testRunId);
+    if (!run) continue;
+    rows.push({
+      testName: shared(result.testName),
+      testFile: result.testFile && shared(result.testFile),
+      status: shared(result.status),
+      durationMs: result.durationMs,
+      createdAt: result.createdAt,
+      testRunId: run.id,
+      branch: run.branch,
+      commitSha: run.commitSha,
+    });
+  }
+  return rows;
 }
 
 /**

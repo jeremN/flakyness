@@ -92,6 +92,7 @@ const shapes = {
       'M8.668 3.01A6 6 0 0 1 18 8c0 2.687.77 4.653 1.707 6.05',
     ],
   },
+  timer: { paths: ['M10 2h4', 'm12 14 3-3', circle(12, 14, 8)] },
   'git-branch': { paths: ['M15 6a9 9 0 0 0-9 9V3', circle(18, 6, 3), circle(6, 18, 3)] },
   copy: {
     paths: [

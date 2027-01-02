@@ -325,6 +325,14 @@ SvelteKit dashboard. Deep context: `.agent/CONTEXT.md`. API contract:
   still use `computeFlakiness`, which calls an always-failing test 100% flaky
   (pinned by a test). "Broken" is judged on `projects.default_branch`
   (NULL = `main`).
+- **"Missing" compares runs of the same suite, never the latest run.** One
+  project sends several suites at different paces (Consonus: browser tests on
+  each push, 20,000 Vitest tests once a night), and a run does not say which
+  suite it is. `services/changes.ts` recognises it by the tests two runs share.
+  Like the verdict, it feeds neither quarantine nor notifications.
+- **`loadWindowResults` holds every result of the window in memory**, about
+  350,000 rows for Consonus. Share strings between rows, and measure the heap
+  before adding a column (`NODE_OPTIONS=--max-old-space-size=200`).
 - **Code that runs inside an audited page must be a plain-JS string**
   (`apps/auditor/src/in-page.ts`), never a TS function passed to
   `page.evaluate`/`addInitScript`: tsx/esbuild's `keepNames` injects a

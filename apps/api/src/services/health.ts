@@ -8,6 +8,7 @@
 import { stripVTControlCharacters } from 'node:util';
 import { and, desc, eq, gte, inArray, isNotNull } from 'drizzle-orm';
 import { db, flakyTests, projects, testResults, testRuns } from '../db';
+import { computeChanges, type MuteState, type TestChanges } from './changes';
 import { loadWindowResults, resolveProjectConfig } from './flakiness';
 import {
   computeVerdicts,
@@ -167,6 +168,24 @@ export function dailyProblems(
   return [...buckets.values()];
 }
 
+/** The mute state of each tracked test, by name. */
+export function muteStates(
+  tracked: { testName: string; status: string | null; quarantineReleasedAt: Date | null }[]
+): Map<string, MuteState> {
+  return new Map(
+    tracked.map((t) => [t.testName, { muted: t.status === 'ignored', releasedAt: t.quarantineReleasedAt }])
+  );
+}
+
+/** How many tests got slower or stopped running, and the first name of each by alphabet. */
+export function summarizeChanges(changes: ReadonlyMap<string, TestChanges>) {
+  const summary = (kind: keyof TestChanges) => {
+    const names = [...changes].filter(([, change]) => change[kind]).map(([name]) => name).sort();
+    return { total: names.length, firstName: names[0] ?? null };
+  };
+  return { slower: summary('slowdown'), missing: summary('missing') };
+}
+
 /** The latest run ever received by a project, inside its window or not. */
 export async function loadLastRunAt(projectId: string): Promise<Date | null> {
   const [run] = await db
@@ -198,7 +217,12 @@ export async function getProjectHealth(projectId: string) {
   const [rows, tracked, recentRuns, lastRunAt] = await Promise.all([
     loadWindowResults(projectId, windowDays),
     db
-      .select({ id: flakyTests.id, testName: flakyTests.testName, status: flakyTests.status })
+      .select({
+        id: flakyTests.id,
+        testName: flakyTests.testName,
+        status: flakyTests.status,
+        quarantineReleasedAt: flakyTests.quarantineReleasedAt,
+      })
       .from(flakyTests)
       .where(eq(flakyTests.projectId, projectId)),
     db
@@ -211,6 +235,7 @@ export async function getProjectHealth(projectId: string) {
   const trackedByName = new Map(tracked.map((t) => [t.testName, t]));
   const mutedNames = tracked.filter((t) => t.status === 'ignored').map((t) => t.testName).sort();
   const summary = summarizeHealth(rows, { defaultBranch, flakeThreshold, minRuns }, new Set(mutedNames));
+  const changes = computeChanges(rows, { defaultBranch, minRuns }, muteStates(tracked));
 
   const names = summary.attention.map((t) => t.testName);
   const windowStart = new Date(now);
@@ -249,6 +274,7 @@ export async function getProjectHealth(projectId: string) {
       flakyTestId: trackedByName.get(test.testName)?.id ?? null,
     })),
     muted: { total: mutedNames.length, firstName: mutedNames[0] ?? null },
+    ...summarizeChanges(changes),
     daily: dailyProblems(recentRuns, DAILY_DAYS, now),
   };
 }

@@ -97,6 +97,12 @@ SvelteKit dashboard. Deep context: `.agent/CONTEXT.md`. API contract:
   Icons are in `src/lib/icons.ts`, drawn by `Icon.svelte`.
 - **Playwright report shape**: real reporter output nests attempts under
   `suites[].specs[].tests[].results[]` — see `apps/api/src/parsers/`.
+- **Test names are built twice**: by the parsers, and by
+  `.github/action-scripts/partition.jq` for the PR comment, which looks failures
+  up by name in the quarantine list. Change both. For CTRF,
+  `fixtures/ctrf-failures.json` pins the names for the two test suites.
+  `fixtures/ctrf/` holds untouched output of real reporters (except
+  `edge-cases`): they stray from the CTRF schema, so check a change against them.
 - **`POST /api/v1/reports` returns `201` before flakiness is recomputed.**
   `routes/reports.ts` fires `updateFlakyTests()` un-awaited, by design, so
   ingest never blocks on recomputation — and `updateFlakyTests` sweeps

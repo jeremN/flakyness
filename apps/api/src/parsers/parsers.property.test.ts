@@ -99,6 +99,41 @@ describe('JUnit properties', () => {
   });
 });
 
+describe('CTRF properties', () => {
+  const status = fc.constantFrom('passed', 'failed', 'skipped', 'pending', 'other');
+  const attempt = { status, message: anyText, trace: anyText, duration: fc.double() };
+  const test = fc.record(
+    {
+      name: fc.string({ unit: 'binary', minLength: 1, maxLength: 30 }),
+      suite: fc.oneof(anyText, fc.array(anyText, { maxLength: 3 })),
+      filePath: anyText,
+      flaky: fc.boolean(),
+      retryAttempts: fc.array(fc.record(attempt), { maxLength: 3 }),
+      stdout: fc.array(anyText, { maxLength: 2 }),
+      tags: fc.oneof(fc.jsonValue(), fc.array(anyText, { maxLength: 2 })),
+      ...attempt,
+    },
+    { requiredKeys: ['name', 'status'] }
+  );
+  const write = (tests: unknown[]) => JSON.stringify({ reportFormat: 'CTRF', results: { tests } });
+
+  it('keeps one result per test, counts that add up, and only text Postgres accepts', () => {
+    return fc.assert(
+      fc.property(fc.array(test, { maxLength: 8 }), (tests) => {
+        const report = parse(write(tests));
+        expectConsistentCounts(report);
+        expectStorable(report);
+        expect(report.totalTests).toBe(tests.length);
+        report.results.forEach((result, i) => {
+          expect(result.testName.endsWith(tests[i].name.toWellFormed().replaceAll('\0', '\uFFFD'))).toBe(true);
+          expect(Number.isInteger(result.durationMs)).toBe(true);
+          if (result.status === 'passed' || result.status === 'flaky') expect(tests[i].status).toBe('passed');
+        });
+      })
+    );
+  });
+});
+
 describe('Playwright properties', () => {
   const attempt = fc.record({
     workerIndex: fc.constant(0),

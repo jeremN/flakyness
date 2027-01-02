@@ -1,3 +1,4 @@
+import { looksLikeCtrf, parseCtrfReport } from './ctrf';
 import { parseJUnitReport } from './junit';
 import { parsePlaywrightReport } from './playwright';
 import type { ParsedReport } from './types';
@@ -52,7 +53,19 @@ const playwrightParser: ReportParser = {
   parse: (body) => parsePlaywrightReport(JSON.parse(body)),
 };
 
-export const REPORT_PARSERS: ReportParser[] = [junitParser, playwrightParser];
+const ctrfParser: ReportParser = {
+  name: 'CTRF',
+  detect: (body) => {
+    try {
+      return looksLikeCtrf(JSON.parse(body));
+    } catch {
+      return false;
+    }
+  },
+  parse: (body) => parseCtrfReport(JSON.parse(body)),
+};
+
+export const REPORT_PARSERS: ReportParser[] = [junitParser, playwrightParser, ctrfParser];
 
 export type DispatchResult =
   | { ok: true; parser: string; report: ParsedReport }

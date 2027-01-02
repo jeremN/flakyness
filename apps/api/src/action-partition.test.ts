@@ -319,4 +319,25 @@ describe('partition.jq', () => {
       expect(result.body).toContain('1 needs a look.');
     });
   });
+
+  // The names must be those the API stores, or the comment looks them up in vain
+  // in the quarantine list. parsers/ctrf.test.ts checks the API on the same file.
+  // Don't import the parser here: Stryker would then run this suite in its
+  // sandbox, which has no `.github` folder.
+  describe('case 11: CTRF reports', () => {
+    const fixtures = path.resolve(import.meta.dirname, '../fixtures');
+    const read = (file: string) => JSON.parse(readFileSync(path.join(fixtures, file), 'utf8'));
+    const expectedFailures: Record<string, string[]> = read('ctrf-failures.json');
+
+    it.each(Object.entries(expectedFailures))('finds the failures by their stored name: %s', (name, failures) => {
+      const report = read(`ctrf/${name}.json`);
+      const muted = failures.map((testName) => ({ testName }));
+      expect(partition(report, { muted, flaky: [] })).toMatchObject({
+        total: failures.length,
+        mutedCount: failures.length,
+        unknownCount: 0,
+      });
+      expect(partition(report, emptyQuarantine)).toMatchObject({ unknownCount: failures.length });
+    });
+  });
 });

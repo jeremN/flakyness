@@ -1,0 +1,151 @@
+{
+  "reportFormat": "CTRF",
+  "specVersion": "0.3.0",
+  "reportId": "0c07ede6-58c4-492a-bb4c-6bea5e3ac42e",
+  "timestamp": "2027-01-02T13:42:27.512Z",
+  "generatedBy": "jest-ctrf-json-reporter",
+  "results": {
+    "tool": {
+      "name": "jest"
+    },
+    "summary": {
+      "tests": 6,
+      "passed": 3,
+      "failed": 1,
+      "pending": 1,
+      "skipped": 0,
+      "other": 1,
+      "start": 1798897347513,
+      "stop": 1798897347699
+    },
+    "tests": [
+      {
+        "testId": "ctrf:jest:v1:6d90ba0626870e3c081a991206f2184ef20052d1e3ddfbcdac780ac3ee37d9cc",
+        "executionId": "fa69d6c9-5400-4bb7-a8e3-78e2cf6460b9",
+        "attemptId": "64fa79a9-3079-431b-a8f7-cc992eba1225",
+        "name": "Cart total adds prices",
+        "duration": 1,
+        "status": "passed",
+        "rawStatus": "passed",
+        "type": "unit",
+        "filePath": "/tmp/real/js/src/cart.test.js",
+        "retries": 0,
+        "flaky": false,
+        "suite": [
+          "cart.test.js",
+          "Cart",
+          "total"
+        ]
+      },
+      {
+        "testId": "ctrf:jest:v1:0ec173372fed97338259123ded7467e51961ed2e40ad47eb7215fec9ce9634d6",
+        "executionId": "c13b8f8b-04bb-496c-89b7-c7dc9fb70f5c",
+        "attemptId": "cb3f5f31-06c1-4a29-b026-7b585cd194eb",
+        "name": "Cart total is flaky",
+        "duration": 1,
+        "status": "passed",
+        "rawStatus": "passed",
+        "type": "unit",
+        "filePath": "/tmp/real/js/src/cart.test.js",
+        "retries": 1,
+        "retryAttempts": [
+          {
+            "attempt": 1,
+            "attemptId": "506dd963-193a-4cd0-b61f-0f89b95b1f3f",
+            "status": "failed"
+          }
+        ],
+        "flaky": true,
+        "suite": [
+          "cart.test.js",
+          "Cart",
+          "total"
+        ]
+      },
+      {
+        "testId": "ctrf:jest:v1:8a09e04f9d62cf6313509c08fdcba40d632e497e651c6a8f0f8887084bb43fa4",
+        "executionId": "f6070d5f-b4aa-4483-8597-344c62af234e",
+        "attemptId": "ed43a1e6-3e0f-40fc-a862-35957eb496b3",
+        "name": "Cart total always fails",
+        "duration": 1,
+        "status": "failed",
+        "message": "Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: 2\nReceived: 1\n",
+        "trace": "at Object.toBe (/tmp/real/js/src/cart.test.js:6:37)\nat Promise.finally.completed (/tmp/real/js/node_modules/jest-circus/build/jestAdapterInit.js:1834:28)\nat new Promise (<anonymous>)\nat callAsyncCircusFn (/tmp/real/js/node_modules/jest-circus/build/jestAdapterInit.js:1774:10)\nat _callCircusTest (/tmp/real/js/node_modules/jest-circus/build/jestAdapterInit.js:1167:40)\nat processTicksAndRejections (node:internal/process/task_queues:103:5)\nat _runTestInContext (/tmp/real/js/node_modules/jest-circus/build/jestAdapterInit.js:1103:3)\nat rerunTest (/tmp/real/js/node_modules/jest-circus/build/jestAdapterInit.js:977:7)\nat _runTestsForDescribeBlockOnce (/tmp/real/js/node_modules/jest-circus/build/jestAdapterInit.js:1033:5)\nat _runTestsForDescribeBlock (/tmp/real/js/node_modules/jest-circus/build/jestAdapterInit.js:824:5)\nat _runTestsForDescribeBlockOnce (/tmp/real/js/node_modules/jest-circus/build/jestAdapterInit.js:1003:11)\nat _runTestsForDescribeBlock (/tmp/real/js/node_modules/jest-circus/build/jestAdapterInit.js:824:5)\nat _runTestsForDescribeBlockOnce (/tmp/real/js/node_modules/jest-circus/build/jestAdapterInit.js:1003:11)\nat _runTestsForDescribeBlock (/tmp/real/js/node_modules/jest-circus/build/jestAdapterInit.js:824:5)\nat run (/tmp/real/js/node_modules/jest-circus/build/jestAdapterInit.js:789:3)\nat runAndTransformResultsToJestFormat (/tmp/real/js/node_modules/jest-circus/build/jestAdapterInit.js:2300:21)\nat jestAdapter (/tmp/real/js/node_modules/jest-circus/build/runner.js:111:19)\nat runTestInternal (/tmp/real/js/node_modules/jest-runner/build/index.js:247:16)\nat runTest (/tmp/real/js/node_modules/jest-runner/build/index.js:315:7)",
+        "rawStatus": "failed",
+        "type": "unit",
+        "filePath": "/tmp/real/js/src/cart.test.js",
+        "retries": 2,
+        "retryAttempts": [
+          {
+            "attempt": 1,
+            "attemptId": "2c606e08-c86d-4496-b7ae-82c906107016",
+            "status": "failed"
+          },
+          {
+            "attempt": 2,
+            "attemptId": "53596e03-ecdc-476f-80b4-7adba4a3dc0b",
+            "status": "failed"
+          }
+        ],
+        "flaky": false,
+        "suite": [
+          "cart.test.js",
+          "Cart",
+          "total"
+        ]
+      },
+      {
+        "testId": "ctrf:jest:v1:4758a392222d07599e455b62f3a0f967178cc6b133bffe7c95c373a38f0c6b02",
+        "executionId": "f5b13312-feb3-4e00-b50a-5de6bf1bd8a5",
+        "attemptId": "d8599dbe-7ee3-4289-9c2f-2189e1add08f",
+        "name": "Cart total skipped one",
+        "duration": 0,
+        "status": "pending",
+        "rawStatus": "pending",
+        "type": "unit",
+        "filePath": "/tmp/real/js/src/cart.test.js",
+        "retries": 0,
+        "flaky": false,
+        "suite": [
+          "cart.test.js",
+          "Cart",
+          "total"
+        ]
+      },
+      {
+        "testId": "ctrf:jest:v1:a6562f280eaab2931094dfd9d245fce988b68ce7fb2cad096d873b4c4a40b358",
+        "executionId": "036be53b-6123-473e-93a3-8bfac12e8720",
+        "attemptId": "4ac5ca30-4925-419f-84b7-8a787d273f49",
+        "name": "Cart total later",
+        "duration": 0,
+        "status": "other",
+        "rawStatus": "todo",
+        "type": "unit",
+        "filePath": "/tmp/real/js/src/cart.test.js",
+        "retries": 0,
+        "flaky": false,
+        "suite": [
+          "cart.test.js",
+          "Cart",
+          "total"
+        ]
+      },
+      {
+        "testId": "ctrf:jest:v1:992f101bb44f9c9c833579a22708ff268070cf811436832edf5cc1879243325b",
+        "executionId": "52159ac0-6aa3-42a2-8494-aaf3f7540cfc",
+        "attemptId": "dc7f6ee4-58e7-4aca-9111-575bedfb7b38",
+        "name": "top level",
+        "duration": 0,
+        "status": "passed",
+        "rawStatus": "passed",
+        "type": "unit",
+        "filePath": "/tmp/real/js/src/cart.test.js",
+        "retries": 0,
+        "flaky": false,
+        "suite": [
+          "cart.test.js"
+        ]
+      }
+    ]
+  }
+}

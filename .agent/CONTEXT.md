@@ -13,7 +13,7 @@
 **Flackyness** is a self-hosted flaky test tracking system for CI/CD pipelines.
 
 ### What It Does
-1. **Collects** Playwright JSON or JUnit XML test reports from CI — GitLab CI
+1. **Collects** Playwright JSON, JUnit XML or CTRF test reports from CI — GitLab CI
    (`.gitlab-ci.yml.example`) or GitHub Actions (the first-party `action.yml`
    at the repo root, see `docs/GITHUB_ACTION.md`)
 2. **Detects** flaky tests by analyzing historical results
@@ -61,6 +61,7 @@ flackyness/
 │   │   │   │   └── notifications.ts # Flaky-transition webhook delivery
 │   │   │   ├── parsers/
 │   │   │   │   ├── playwright.ts    # ⭐ Parse Playwright JSON
+│   │   │   │   ├── ctrf.ts          # Parse CTRF (Cypress, Jest, Go, .NET, …)
 │   │   │   │   └── junit.ts         # Parse JUnit XML (jest-junit, pytest, Go, Maven, …)
 │   │   │   └── middleware/
 │   │   │       ├── auth.ts          # Bearer token auth
@@ -107,12 +108,12 @@ flackyness/
 ### 1. Data Flow
 
 ```
-CI (GitLab CI / GitHub Actions / any uploader) → Playwright JSON or JUnit XML report
+CI (GitLab CI / GitHub Actions / any uploader) → Playwright JSON, JUnit XML or CTRF report
                             ↓
                     POST /api/v1/reports
                             ↓
      Parse — format detected from body content, not Content-Type:
-     '<'-prefixed → parsers/junit.ts, else → parsers/playwright.ts
+     see parsers/registry.ts (junit.ts, playwright.ts, ctrf.ts)
                             ↓
             Store in test_runs + test_results
                             ↓
@@ -259,7 +260,7 @@ half of the window, with a dead-band to avoid calling noise a trend.
 
 `action.yml` (repo root) + `.github/action-scripts/comment.sh` +
 `partition.jq`, documented in `docs/GITHUB_ACTION.md` (plan 024). Uploads a
-Playwright or JUnit report, fetches the quarantine list, and comments on the
+Playwright, JUnit or CTRF report, fetches the quarantine list, and comments on the
 PR partitioning this run's failures into known-flaky (muted / auto-detected)
 vs. unknown. **It reports; it never fails the build** — the only exception
 is a missing required input (`api-url` / `token` / `project-id`), which is a

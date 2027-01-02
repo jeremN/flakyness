@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `POST /api/v1/reports` also reads CTRF, the JSON format with reporters for Cypress,
+  Jest, Vitest, Mocha, Go and .NET. Tests that passed on a retry count as flaky. The
+  GitHub Action comments on pull requests from these reports too. See `docs/API.md`,
+  "CTRF support".
 - The overview page of a project that receives audits and no test report shows its
   latest audit instead of waiting for a first report.
 

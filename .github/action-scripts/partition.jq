@@ -1,8 +1,9 @@
-# Flackyness: extract this run's failing specs from a Playwright JSON
+# Flackyness: extract this run's failing tests from a Playwright JSON or CTRF
 # report, partition them against the quarantine list, and render the PR
 # comment body.
 #
-# Input (.)   : the Playwright JSON report (top-level object with `suites`).
+# Input (.)   : the Playwright JSON report (top-level object with `suites`), or
+#               the CTRF report (`results.tests`).
 # --argjson quarantine : the /api/v1/projects/:id/quarantine response,
 #                        i.e. { muted: [{testName,...}], flaky: [{testName,...}], ... }
 #
@@ -56,7 +57,33 @@ def spec_failed:
 def test_name(titlePath):
   (titlePath + [(.title // "")]) | join(" › ");
 
-def all_failures:
+# --- CTRF: mirrors fileOf, nameOf and statusOf in apps/api/src/parsers/ctrf.ts.
+# fixtures/ctrf-failures.json pins the names for the tests of the two.
+def optional_string: if type == "string" then . else "" end;
+
+def ctrf_failed:
+  .status == "failed"
+  or (.status == "other"
+      and (.rawStatus | optional_string | test("^(error|timeout|timedout|aborted|broken)$"; "i")));
+
+def ctrf_name:
+  .name as $name
+  | (.filePath | optional_string | gsub("\\\\"; "/")) as $file
+  | (if (.suite | type) == "array" then .suite
+     elif (.suite | type) == "string" and .suite != $name then [.suite]
+     else [] end
+     | map(select(. != "" and ((gsub("\\\\"; "/")) as $s | ("/" + $file) | endswith("/" + $s) | not)))) as $suites
+  | if ($suites | length) == 0
+       or ([" ", " > ", " › ", "."] | any(. as $sep | $name | startswith(($suites | join($sep)) + $sep)))
+       or ($name | contains("." + ($suites | join(".")) + "."))
+    then $name
+    else ($suites + [$name]) | join(" › ")
+    end;
+
+def ctrf_failures:
+  .results.tests | map(select(ctrf_failed) | ctrf_name) | unique;
+
+def playwright_failures:
   ((.suites // []) | map(extract_specs([])) | add // [])
   # NOTE: capture the {spec, titlePath} entry as $e before piping into
   # .spec — a function argument like `test_name(.titlePath)` is evaluated
@@ -86,7 +113,7 @@ def render_list(items):
   else (items | map("- <code>" + (. | html_escape) + "</code>") | join("\n"))
   end;
 
-all_failures as $failures
+(if has("suites") then playwright_failures else ctrf_failures end) as $failures
 | ($quarantine.muted // [] | map(.testName)) as $mutedNames
 | ($quarantine.flaky // [] | map(.testName)) as $flakyNames
 | ($failures | map(select(. as $t | $mutedNames | any(. == $t)))) as $muted

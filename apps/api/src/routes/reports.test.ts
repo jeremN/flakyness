@@ -494,6 +494,43 @@ describeWithDb('Reports API Integration Tests', () => {
     });
   });
 
+  describe('CTRF ingestion', () => {
+    const upload = (commit: string, body: string) =>
+      app.request(`/api/v1/reports?branch=main&commit=${commit}`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${testProjectToken}`, 'Content-Type': 'application/json' },
+        body,
+      });
+
+    it.each([
+      ['jest', { total: 6, passed: 2, failed: 1, flaky: 1, skipped: 2 }],
+      ['mocha', { total: 5, passed: 1, failed: 1, flaky: 1, skipped: 2 }],
+      ['vitest-community', { total: 6, passed: 2, failed: 1, flaky: 1, skipped: 2 }],
+      ['go', { total: 10, passed: 4, failed: 4, flaky: 0, skipped: 2 }],
+      ['dotnet-mstest', { total: 6, passed: 3, failed: 1, flaky: 0, skipped: 2 }],
+      ['dotnet-xunit', { total: 4, passed: 2, failed: 1, flaky: 0, skipped: 1 }],
+    ])('stores the report of %s', async (name, summary) => {
+      const report = readFileSync(join(__dirname, `../../fixtures/ctrf/${name}.json`), 'utf-8');
+      const res = await upload(`ctrf-${name}`, report);
+      expect(res.status).toBe(201);
+      const { testRun } = await res.json();
+      expect(testRun.summary).toEqual(summary);
+
+      const rows = await db.select().from(testResults).where(eq(testResults.testRunId, testRun.id));
+      expect(rows).toHaveLength(summary.total);
+      for (const row of rows) {
+        const failed = row.status === 'failed' || row.status === 'flaky';
+        if (!failed) expect(row.errorMessage).toBeNull();
+      }
+    });
+
+    it('rejects a malformed report with the format-named 400', async () => {
+      const res = await upload('ctrfbad', '{"reportFormat":"CTRF","results":{}}');
+      expect(res.status).toBe(400);
+      expect((await res.json()).error).toContain('Failed to parse CTRF report: results.tests');
+    });
+  });
+
   describe('JUnit reports becoming flaky across runs', () => {
     // Isolated in its own project so the run/fail counts below are exact —
     // sharing testProjectId with the ingestion tests above would pollute the

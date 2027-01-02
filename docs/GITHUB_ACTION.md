@@ -3,7 +3,7 @@
 `jeremN/flakyness@v1` (once tagged — see [Tagging a release](#tagging-a-release))
 is a composite action that:
 
-1. Uploads a Playwright JSON or JUnit XML report to your self-hosted Flackyness
+1. Uploads a Playwright JSON, JUnit XML or CTRF report to your self-hosted Flackyness
    instance (the same endpoint `.gitlab-ci.yml.example` calls from GitLab CI,
    just from GitHub Actions instead — with one addition,
    [`?wait=true`](API.md#synchronous-ingest-wait-true), so step 2 below sees
@@ -85,7 +85,7 @@ GitHub does not give this permission to pull requests from forks.
 | `token` | no | — | Not needed [with `id-token: write`](#without-a-token). The project's token (see [Create Project](API.md#create-project) / [Rotate Token](API.md#rotate-token)). **Store it as a repository or environment secret** — never hardcode it in the workflow file. |
 | `project-id` | with `token` | — | The project's UUID, used only for the quarantine lookup (that endpoint is unauthenticated by design — see [`docs/API.md`](API.md#get-apiv1projectsidquarantine)). |
 | `project` | no | name of the repository | Without `token`: the project to upload to, created by its first upload. |
-| `report-path` | no | `playwright-report/report.json` | Path to the Playwright JSON or JUnit XML report. Both formats upload fine; only Playwright JSON supports the PR comment (see [Guarantees](#guarantees)). |
+| `report-path` | no | `playwright-report/report.json` | Path to the Playwright JSON, JUnit XML or [CTRF](API.md#ctrf-support) report. All three upload fine; JUnit XML gets no PR comment (see [Guarantees](#guarantees)). |
 | `github-token` | no | `${{ github.token }}` | Used to read/list and write the PR comment. Needs `pull-requests: write` — see [Permissions](#permissions). Override only if the default `GITHUB_TOKEN` can't comment on PRs in your setup (e.g. a fork-triggered `pull_request` event with the default read-only token). |
 | `comment` | no | `true` | Set to `"false"` to upload only, without touching the PR at all. |
 
@@ -110,8 +110,7 @@ access.
 ## Guarantees
 
 - **Never fails the build.** If Flackyness is unreachable, the token is
-  wrong, the report file is missing, or the report can't be parsed as
-  Playwright JSON: the action prints a `::warning::` and exits `0`. The one
+  wrong, the report file is missing, or the report can't be parsed: the action prints a `::warning::` and exits `0`. The one
   exception is a missing *required input* (`api-url`, or `token` and
   `project-id` in a job without `id-token: write`) — that's a config bug in your workflow, not a Flackyness
   outage, and fails fast with `::error::` so it doesn't go unnoticed.
@@ -135,7 +134,7 @@ access.
 ## Known limitations
 
 - **JUnit XML uploads don't get a PR comment.** The upload still happens (the
-  API accepts both formats), but partitioning failures requires parsing the
+  API accepts the format), but partitioning failures requires parsing the
   report, and parsing XML reliably in shell isn't worth the risk of a wrong
   "known-flaky" label. You'll see a `::warning::` explaining why the comment
   was skipped.

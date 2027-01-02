@@ -1,0 +1,73 @@
+{
+  "reportFormat": "CTRF",
+  "specVersion": "0.0.0",
+  "results": {
+    "tests": [
+      {
+        "name": "a",
+        "status": "failed",
+        "suite": [
+          "chromium",
+          "e2e\\a.spec.ts",
+          "Cart"
+        ],
+        "filePath": "C:\\x\\e2e\\a.spec.ts"
+      },
+      {
+        "name": "Cart opens",
+        "status": "failed",
+        "suite": [
+          "Cart"
+        ]
+      },
+      {
+        "name": "Cartography",
+        "status": "failed",
+        "suite": [
+          "Cart"
+        ]
+      },
+      {
+        "name": "same",
+        "status": "failed",
+        "suite": [
+          "same"
+        ]
+      },
+      {
+        "name": "string",
+        "status": "failed",
+        "suite": "string"
+      },
+      {
+        "name": "empty",
+        "status": "failed",
+        "suite": [
+          ""
+        ],
+        "filePath": null
+      },
+      {
+        "name": "slow",
+        "status": "other",
+        "rawStatus": "Timeout"
+      },
+      {
+        "name": "later",
+        "status": "other",
+        "rawStatus": "todo"
+      },
+      {
+        "name": "retried",
+        "status": "passed",
+        "retries": 1,
+        "retryAttempts": [
+          {
+            "attempt": 1,
+            "status": "failed"
+          }
+        ]
+      }
+    ]
+  }
+}

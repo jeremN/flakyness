@@ -22,7 +22,7 @@ export const reportsIngestedTotal = new Counter({
 
 export const reportParseFailuresTotal = new Counter({
   name: 'flackyness_report_parse_failures_total',
-  help: 'Total number of report ingest requests that failed to parse (Playwright JSON or JUnit XML). Not labeled by project to keep cardinality flat.',
+  help: 'Total number of report ingest requests that failed to parse (Playwright JSON, JUnit XML or CTRF). Not labeled by project to keep cardinality flat.',
   registers: [register],
 });
 

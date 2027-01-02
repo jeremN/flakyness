@@ -1,5 +1,5 @@
 // Format-neutral parsed-report contract. Every report parser (Playwright,
-// JUnit, and any future framework) produces this shape; the DB layer and the
+// JUnit, CTRF) produces this shape; the DB layer and the
 // ingest route consume it. Kept parser-agnostic so no parser imports another.
 
 /** Parsed test result for our database. */

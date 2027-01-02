@@ -1,0 +1,166 @@
+{
+  "reportFormat": "CTRF",
+  "specVersion": "0.1.0",
+  "reportId": "1073e46d-0c8a-40fe-962e-10a527fed12a",
+  "runId": "1ba2fb3d-4543-442e-870f-dbf9e1218e9c",
+  "timestamp": "2027-01-02T13:43:35.4331933+00:00",
+  "generatedBy": "Microsoft.Testing.Extensions.CtrfReport@1.0.0-alpha.26561.10",
+  "results": {
+    "tool": {
+      "name": "MSTest",
+      "version": "4.5.3",
+      "extra": {
+        "uid": "MSTestExtension"
+      }
+    },
+    "summary": {
+      "tests": 6,
+      "passed": 3,
+      "failed": 1,
+      "skipped": 2,
+      "pending": 0,
+      "other": 0,
+      "flaky": 0,
+      "start": 1798897415265,
+      "stop": 1798897415433,
+      "duration": 168
+    },
+    "environment": {
+      "osPlatform": "linux",
+      "osVersion": "Ubuntu 24.04.5 LTS",
+      "extra": {
+        "user": "",
+        "machine": "vm",
+        "exitCode": 2,
+        "testApplication": "/w/t/bin/Debug/net10.0/t.dll"
+      }
+    },
+    "tests": [
+      {
+        "testId": "1acb0267-8d05-8e33-9fbe-51082e00d8d8",
+        "executionId": "c8af2fb9-13a7-4ece-a45a-d999ceeb3b1f",
+        "name": "AddsPrices",
+        "status": "passed",
+        "duration": 5,
+        "start": 1798897415375,
+        "stop": 1798897415396,
+        "suite": [
+          "Shop.Tests",
+          "CartTests"
+        ],
+        "filePath": "/w/t/T.cs",
+        "line": 5,
+        "extra": {
+          "uid": "1acb0267-8d05-8e33-9fbe-51082e00d8d8",
+          "mtpAttemptId": "1779de4c-8708-4a7f-988a-16c4893bdb53",
+          "method": "AddsPrices"
+        }
+      },
+      {
+        "testId": "1f75fe43-d756-8f99-8d81-2a9dcd339467",
+        "executionId": "d15b9c47-79ad-4660-940c-10bd3718a9e7",
+        "name": "AlwaysFails",
+        "status": "failed",
+        "duration": 11,
+        "start": 1798897415400,
+        "stop": 1798897415412,
+        "suite": [
+          "Shop.Tests",
+          "CartTests"
+        ],
+        "message": "Assertion failed. Expected values to be equal.\n\nexpected: 1\nactual:   2\n\nAssert.AreEqual(1, 2)",
+        "trace": "   at Shop.Tests.CartTests.AlwaysFails() in /w/t/T.cs:line 6\n   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)\n   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)",
+        "filePath": "/w/t/T.cs",
+        "line": 6,
+        "extra": {
+          "uid": "1f75fe43-d756-8f99-8d81-2a9dcd339467",
+          "mtpAttemptId": "81579c2b-ae4a-4139-accb-15c7ec97a5d1",
+          "method": "AlwaysFails",
+          "exceptionType": "Microsoft.VisualStudio.TestTools.UnitTesting.MSTestTestNodeException"
+        }
+      },
+      {
+        "testId": "1bfae40b-dd56-8e78-bcab-63644fb17855",
+        "executionId": "aae29f0e-8c88-4156-99cc-a2ad5e6a1874",
+        "name": "Skipped",
+        "status": "skipped",
+        "duration": 0,
+        "start": 1798897415412,
+        "stop": 1798897415413,
+        "suite": [
+          "Shop.Tests",
+          "CartTests"
+        ],
+        "message": "no",
+        "filePath": "/w/t/T.cs",
+        "line": 7,
+        "extra": {
+          "uid": "1bfae40b-dd56-8e78-bcab-63644fb17855",
+          "mtpAttemptId": "f9a2c7f7-a065-4688-baf1-3f4792703efc",
+          "method": "Skipped"
+        }
+      },
+      {
+        "testId": "14cfafd8-072c-8f6c-96f0-fde8208c9120",
+        "executionId": "848f4351-bb2a-499d-a190-88308eb2f972",
+        "name": "Rows (1)",
+        "status": "passed",
+        "duration": 0,
+        "start": 1798897415414,
+        "stop": 1798897415416,
+        "suite": [
+          "Shop.Tests",
+          "CartTests"
+        ],
+        "filePath": "/w/t/T.cs",
+        "line": 8,
+        "extra": {
+          "uid": "14cfafd8-072c-8f6c-96f0-fde8208c9120",
+          "mtpAttemptId": "7f319cc5-b8fe-4b85-98e5-52b88aaac118",
+          "method": "Rows"
+        }
+      },
+      {
+        "testId": "1af54b86-b456-8f90-853e-256815b9ce24",
+        "executionId": "b109bbab-0085-4d5f-8bf2-92f61663521b",
+        "name": "Rows (2)",
+        "status": "passed",
+        "duration": 0,
+        "start": 1798897415416,
+        "stop": 1798897415416,
+        "suite": [
+          "Shop.Tests",
+          "CartTests"
+        ],
+        "filePath": "/w/t/T.cs",
+        "line": 8,
+        "extra": {
+          "uid": "1af54b86-b456-8f90-853e-256815b9ce24",
+          "mtpAttemptId": "afe5f84c-e8ba-44e0-8c0b-ef862654e484",
+          "method": "Rows"
+        }
+      },
+      {
+        "testId": "16e87679-3944-8232-9eff-6f75ffb862d2",
+        "executionId": "69622248-ec4d-4dbd-a6c8-a383794ad3e1",
+        "name": "Maybe",
+        "status": "skipped",
+        "duration": 0,
+        "start": 1798897415416,
+        "stop": 1798897415420,
+        "suite": [
+          "Shop.Tests",
+          "CartTests"
+        ],
+        "message": "Assert.Inconclusive. dunno",
+        "filePath": "/w/t/T.cs",
+        "line": 9,
+        "extra": {
+          "uid": "16e87679-3944-8232-9eff-6f75ffb862d2",
+          "mtpAttemptId": "56c353ee-9ce9-4f89-8d2c-23b96df2a2de",
+          "method": "Maybe"
+        }
+      }
+    ]
+  }
+}

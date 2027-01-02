@@ -336,10 +336,16 @@ test:
 ```
 
 Note `--data-binary` (not `-d`) — it sends the file byte-for-byte, which
-matters for XML. See [Upload a Test Report](API.md#upload-a-test-report-playwright-json-or-junit-xml)
+matters for XML. See [Upload a Test Report](API.md#upload-a-test-report-playwright-json-junit-xml-or-ctrf)
 for the JUnit field mapping and status rules (JUnit has no retry
 semantics, so flakiness is detected across report uploads rather than
 within a single one).
+
+### Cypress, Jest, Go or .NET?
+
+Flackyness also reads [CTRF](https://ctrf.io), a JSON format with a reporter for
+each of these tools. Upload the file exactly like a Playwright report. See
+[CTRF support](API.md#ctrf-support) for the command of each tool.
 
 ---
 

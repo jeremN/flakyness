@@ -1,6 +1,6 @@
 name: 'Flackyness Report'
 description: >-
-  Upload a Playwright or JUnit report to a self-hosted Flackyness instance and
+  Upload a Playwright, JUnit or CTRF (Cypress, Jest, Go, .NET…) report to a self-hosted Flackyness instance and
   comment on the pull request partitioning this run's failures into
   known-flaky (muted / auto-detected) and unknown.
 author: 'Flackyness'
@@ -27,7 +27,7 @@ inputs:
     required: false
     default: ''
   report-path:
-    description: 'Path to the Playwright JSON or JUnit XML report to upload.'
+    description: 'Path to the Playwright JSON, JUnit XML or CTRF report to upload.'
     required: false
     default: 'playwright-report/report.json'
   github-token:

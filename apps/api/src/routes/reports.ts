@@ -73,11 +73,11 @@ reports.use('*', passwordChangeGate());
 /**
  * POST /api/v1/reports
  *
- * Ingest a JUnit XML or Playwright JSON report. The format is detected from
+ * Ingest a JUnit XML, Playwright JSON or CTRF report. The format is detected from
  * the body content (not Content-Type) and dispatched by shape to the first
  * recognized parser: JUnit XML if the body starts with '<', Playwright JSON
- * if it is an object with a top-level `suites` key. A body matching neither
- * recognized format returns 400 "Unrecognized report format".
+ * if it is an object with a top-level `suites` key, CTRF if its `reportFormat`
+ * says so (see `looksLikeCtrf`). Any other body returns 400 "Unrecognized report format".
  *
  * Query params:
  *   - branch: Git branch name (default: "main")
@@ -85,7 +85,7 @@ reports.use('*', passwordChangeGate());
  *   - pipeline: CI pipeline ID (optional)
  *   - wait: "true" to await flakiness reconciliation before responding (see below)
  *
- * Body: Playwright JSON report, or a JUnit XML report
+ * Body: Playwright JSON, JUnit XML or CTRF report
  *
  * Returns: Created test run with summary. By default, flakiness
  * reconciliation runs in the background and the response is sent before it
@@ -109,7 +109,7 @@ reports.post(
 
     // Read the body once as text, then dispatch by content shape — not
     // Content-Type, since CI uploaders can send an inaccurate header. The
-    // parser registry recognizes JUnit XML and Playwright JSON; a body no
+    // parser registry recognizes JUnit XML, Playwright JSON and CTRF; a body no
     // parser recognizes is rejected as unrecognized.
     const bodyText = await c.req.text();
     const dispatched = dispatchReport(bodyText);

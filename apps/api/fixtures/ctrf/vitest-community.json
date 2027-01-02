@@ -1,0 +1,93 @@
+{
+  "reportFormat": "CTRF",
+  "specVersion": "0.0.0",
+  "reportId": "87c5269a-0123-420c-ade5-762da96050ba",
+  "timestamp": "2027-01-02T13:42:28.021Z",
+  "generatedBy": "d2t-vitest-ctrf-json-reporter",
+  "results": {
+    "tool": {
+      "name": "vitest"
+    },
+    "summary": {
+      "tests": 6,
+      "passed": 3,
+      "failed": 1,
+      "pending": 0,
+      "skipped": 2,
+      "other": 0,
+      "start": 1798897348026,
+      "stop": 1798897348143
+    },
+    "tests": [
+      {
+        "name": "Cart > total > adds prices",
+        "duration": 1.191279999999992,
+        "status": "passed",
+        "rawStatus": "passed",
+        "type": "unit",
+        "filePath": "/tmp/real/js/vt/cart.spec.mjs",
+        "retries": 0,
+        "flaky": false,
+        "suite": "Cart > total > adds prices"
+      },
+      {
+        "name": "Cart > total > is flaky",
+        "duration": 1.9908209999999968,
+        "status": "passed",
+        "rawStatus": "passed",
+        "type": "unit",
+        "filePath": "/tmp/real/js/vt/cart.spec.mjs",
+        "retries": 1,
+        "flaky": true,
+        "suite": "Cart > total > is flaky"
+      },
+      {
+        "name": "Cart > total > always fails",
+        "duration": 2.290769999999995,
+        "status": "failed",
+        "message": "expected 1 to be 2 // Object.is equality",
+        "trace": "AssertionError: expected 1 to be 2 // Object.is equality\n    at /tmp/real/js/vt/cart.spec.mjs:6:37\n    at file:///tmp/real/js/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:1695:35\n    at file:///tmp/real/js/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:2864:26\n    at file:///tmp/real/js/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:3402:20\n    at new Promise (<anonymous>)\n    at runWithCancel (file:///tmp/real/js/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:3397:10)\n    at file:///tmp/real/js/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:3381:20\n    at new Promise (<anonymous>)\n    at runWithTimeout (file:///tmp/real/js/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:3339:10)\n    at file:///tmp/real/js/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:3989:64",
+        "line": 6,
+        "rawStatus": "failed",
+        "type": "unit",
+        "filePath": "/tmp/real/js/vt/cart.spec.mjs",
+        "retries": 0,
+        "flaky": false,
+        "suite": "Cart > total > always fails"
+      },
+      {
+        "name": "Cart > total > skipped one",
+        "duration": 0,
+        "status": "skipped",
+        "rawStatus": "skipped",
+        "type": "unit",
+        "filePath": "/tmp/real/js/vt/cart.spec.mjs",
+        "retries": 0,
+        "flaky": false,
+        "suite": "Cart > total > skipped one"
+      },
+      {
+        "name": "Cart > total > later",
+        "duration": 0,
+        "status": "skipped",
+        "rawStatus": "skipped",
+        "type": "unit",
+        "filePath": "/tmp/real/js/vt/cart.spec.mjs",
+        "retries": 0,
+        "flaky": false,
+        "suite": "Cart > total > later"
+      },
+      {
+        "name": "top level",
+        "duration": 0.10140400000000227,
+        "status": "passed",
+        "rawStatus": "passed",
+        "type": "unit",
+        "filePath": "/tmp/real/js/vt/cart.spec.mjs",
+        "retries": 0,
+        "flaky": false,
+        "suite": "top level"
+      }
+    ]
+  }
+}

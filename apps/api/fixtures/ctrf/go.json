@@ -1,0 +1,171 @@
+{
+  "reportFormat": "CTRF",
+  "specVersion": "0.3.0",
+  "reportId": "8f3de02c-1e3f-426c-83d4-f5be3ec51014",
+  "timestamp": "2027-01-02T13:42:34.973690782Z",
+  "generatedBy": "go-ctrf-json-reporter",
+  "results": {
+    "tool": {
+      "name": "gotest"
+    },
+    "summary": {
+      "tests": 10,
+      "passed": 4,
+      "failed": 4,
+      "pending": 0,
+      "skipped": 2,
+      "other": 0,
+      "start": 1798897354973,
+      "stop": 1798897356172
+    },
+    "tests": [
+      {
+        "attemptId": "35ffae76-de88-4f8b-8ef6-c3ade66b87c7",
+        "testId": "ctrf:go:v1:e8280ff215289546dd8e7caf19fdadd779e9c2682323d9840918c2d92c3c0a4c",
+        "executionId": "feebfcf3-aa1b-4d66-8500-bef4b7992cb2",
+        "name": "TestNew",
+        "status": "passed",
+        "duration": 0,
+        "start": 1798897356172,
+        "stop": 1798897356172,
+        "suite": [
+          "example.com/shop/a"
+        ],
+        "filePath": "a/x_test.go"
+      },
+      {
+        "attemptId": "15b5cbe1-3bfd-4327-961e-aa495bc6f66e",
+        "testId": "ctrf:go:v1:93300348badfd506053cc7e793e574bfa0c7744f380a07878a9e966577adedc2",
+        "executionId": "1f44f7ae-6002-4fb4-8aa3-63d00825c203",
+        "name": "TestTable/empty_list",
+        "status": "passed",
+        "duration": 0,
+        "start": 1798897356172,
+        "stop": 1798897356172,
+        "suite": [
+          "example.com/shop/a"
+        ],
+        "filePath": "a/x_test.go"
+      },
+      {
+        "attemptId": "e6c25b81-816f-46eb-854d-fea70863e0d5",
+        "testId": "ctrf:go:v1:36e074982b325a6ba2a83c312a1edf2b4744460553d7666bafa2b0fceb7435e0",
+        "executionId": "a8ac3346-53cb-4912-8fa1-a7b46caa20b6",
+        "name": "TestTable/bad",
+        "status": "failed",
+        "duration": 0,
+        "start": 1798897356172,
+        "stop": 1798897356172,
+        "suite": [
+          "example.com/shop/a"
+        ],
+        "message": "=== RUN   TestTable/bad\n    x_test.go:4: boom\n--- FAIL: TestTable/bad (0.00s)\n",
+        "filePath": "a/x_test.go"
+      },
+      {
+        "attemptId": "789ccfd5-60ed-481f-ba3c-061a21791692",
+        "testId": "ctrf:go:v1:0e7f06ff09578cc6ea7539d6b84f581e0a2d0274b3ba510bd1d56a0ffd277a79",
+        "executionId": "c9f5de2f-a58c-4a30-8e88-3bf6b6231f80",
+        "name": "TestTable",
+        "status": "failed",
+        "duration": 0,
+        "start": 1798897356172,
+        "stop": 1798897356172,
+        "suite": [
+          "example.com/shop/a"
+        ],
+        "message": "=== RUN   TestTable\n--- FAIL: TestTable (0.00s)\n",
+        "filePath": "a/x_test.go"
+      },
+      {
+        "attemptId": "957276a3-201f-463c-a755-ef371d048695",
+        "testId": "ctrf:go:v1:fdf13921b4cd1aee9af5f9379704a28561f6a121c5e9da7576cf784ff111e570",
+        "executionId": "307534cb-13f4-4788-9da1-200da3a4b932",
+        "name": "TestSkip",
+        "status": "skipped",
+        "duration": 0,
+        "start": 1798897356172,
+        "stop": 1798897356172,
+        "suite": [
+          "example.com/shop/a"
+        ],
+        "filePath": "a/x_test.go"
+      },
+      {
+        "attemptId": "9188c05c-1549-493c-92f1-41d0d73cfeb7",
+        "testId": "ctrf:go:v1:c61004f8f53ffca110dc96810d4ae7637b25f4155da447418e492e8fba30919c",
+        "executionId": "4fe0af40-7217-4e5a-95ff-e30419c71ad2",
+        "name": "TestNew",
+        "status": "passed",
+        "duration": 0,
+        "start": 1798897356172,
+        "stop": 1798897356172,
+        "suite": [
+          "example.com/shop/b"
+        ],
+        "filePath": "b/x_test.go"
+      },
+      {
+        "attemptId": "c671a4d2-a191-4e5d-b8b0-a29d4cf12411",
+        "testId": "ctrf:go:v1:60e90be578d7129f9bf7a51f30eddd8721c6489c149e7e26853ea10a07967a49",
+        "executionId": "115e0925-9ae4-4c10-9ed6-51b0d82e3b6d",
+        "name": "TestTable/empty_list",
+        "status": "passed",
+        "duration": 0,
+        "start": 1798897356172,
+        "stop": 1798897356172,
+        "suite": [
+          "example.com/shop/b"
+        ],
+        "filePath": "b/x_test.go"
+      },
+      {
+        "attemptId": "117e5e6d-a287-46f3-892d-5491d4030b92",
+        "testId": "ctrf:go:v1:02e84d47ffba7e32ba5fe8bc8790df2664eb6c78ef193c0c0d7cdb30c342846b",
+        "executionId": "cc259107-5a44-4cb7-b0ba-0df727702289",
+        "name": "TestTable/bad",
+        "status": "failed",
+        "duration": 0,
+        "start": 1798897356172,
+        "stop": 1798897356172,
+        "suite": [
+          "example.com/shop/b"
+        ],
+        "message": "=== RUN   TestTable/bad\n    x_test.go:4: boom\n--- FAIL: TestTable/bad (0.00s)\n",
+        "filePath": "b/x_test.go"
+      },
+      {
+        "attemptId": "89f12447-ede9-485c-a981-394897ef4c2b",
+        "testId": "ctrf:go:v1:d4c78ee263fdbf4c7ec768330af18420fa454388fe2b64145eed3f2acdb24138",
+        "executionId": "0a595559-4a1b-4f79-b1b2-4944deefcc48",
+        "name": "TestTable",
+        "status": "failed",
+        "duration": 0,
+        "start": 1798897356172,
+        "stop": 1798897356172,
+        "suite": [
+          "example.com/shop/b"
+        ],
+        "message": "=== RUN   TestTable\n--- FAIL: TestTable (0.00s)\n",
+        "filePath": "b/x_test.go"
+      },
+      {
+        "attemptId": "a74b8b19-49fd-49a8-9267-f7855c34c1fb",
+        "testId": "ctrf:go:v1:73b8d592d10efcda48b0d2d214f42a04466285b967d03e450e3a8b08a30d73ff",
+        "executionId": "f10d6a43-0c9a-44be-9553-7ea6e82649d9",
+        "name": "TestSkip",
+        "status": "skipped",
+        "duration": 0,
+        "start": 1798897356172,
+        "stop": 1798897356172,
+        "suite": [
+          "example.com/shop/b"
+        ],
+        "filePath": "b/x_test.go"
+      }
+    ],
+    "extra": {
+      "FailedBuild": true
+    }
+  }
+}

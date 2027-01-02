@@ -4,6 +4,7 @@ import { parseArgs } from 'node:util';
 import { loadConfig } from './config';
 import { runAudit } from './browser';
 import { formatRegressions, formatReport } from './summary';
+import { githubActionsToken } from './github-oidc';
 import { uploadReport } from './upload';
 
 const USAGE = `Usage: flackyness-audit --config <audit.config.json> [options]
@@ -15,6 +16,9 @@ Options:
   --config <path>         Audit config (required)
   --api-url <url>         Flackyness API base URL      [env FLACKYNESS_API]
   --token <token>         Project ingest token          [env FLACKYNESS_TOKEN]
+                          (not needed in a GitHub Actions job with id-token: write)
+  --project <name>        Without a token: the project, created if it is new
+                          (default: the name of the repository)
   --branch <name>         Branch the audit belongs to   (default: main)
   --commit <sha>          Commit SHA (optional for scheduled audits)
   --pipeline <id>         CI pipeline id
@@ -32,6 +36,7 @@ async function main(): Promise<number> {
       config: { type: 'string' },
       'api-url': { type: 'string' },
       token: { type: 'string' },
+      project: { type: 'string' },
       branch: { type: 'string', default: 'main' },
       commit: { type: 'string' },
       pipeline: { type: 'string' },
@@ -54,8 +59,9 @@ async function main(): Promise<number> {
 
   const apiUrl = values['api-url'] ?? process.env.FLACKYNESS_API;
   const token = values.token ?? process.env.FLACKYNESS_TOKEN;
-  if (!values['dry-run'] && (!apiUrl || !token)) {
-    console.error('An API URL and a project token are required to upload (or pass --dry-run).');
+  const canUpload = Boolean(token || process.env.ACTIONS_ID_TOKEN_REQUEST_URL);
+  if (!values['dry-run'] && (!apiUrl || !canUpload)) {
+    console.error('An API URL and a project token (or the id-token: write permission) are required to upload (or pass --dry-run).');
     return 1;
   }
 
@@ -87,9 +93,13 @@ async function main(): Promise<number> {
   if (values['dry-run']) return 0;
 
   try {
+    // Asked for after the audit: this token only lives for a few minutes.
+    const uploadToken = token || (await githubActionsToken(apiUrl as string));
+    if (!uploadToken) throw new Error('This job has no identity token: give it the id-token: write permission.');
     const res = await uploadReport(report, {
       apiUrl: apiUrl as string,
-      token: token as string,
+      token: uploadToken,
+      project: token ? undefined : values.project,
       branch: values.branch,
       commit: values.commit,
       pipeline: values.pipeline,

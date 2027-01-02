@@ -23,6 +23,7 @@ node apps/auditor/dist/cli.js --config audit.config.json --branch main --fail-on
 |------|--|
 | `--config <path>` | Audit config (required) |
 | `--api-url`, `--token` | Or `FLACKYNESS_API` / `FLACKYNESS_TOKEN`, the same variables the report upload uses |
+| `--project` | Without a token, in a GitHub Actions job with `id-token: write`: the project, created by its first upload ([how](../../docs/API.md#github-actions-without-a-token)) |
 | `--branch`, `--commit`, `--pipeline` | Attribution. `--commit` is optional, since a scheduled prod audit has none |
 | `--output <file>` | Also write the raw report JSON |
 | `--dry-run` | Audit and print the table without uploading |

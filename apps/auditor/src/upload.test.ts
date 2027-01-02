@@ -23,8 +23,8 @@ const report: AuditReport = {
 
 describe('buildUploadUrl', () => {
   it('appends the ingest path and encodes query params', () => {
-    expect(buildUploadUrl({ apiUrl: 'https://fk.test', branch: 'feat/a b', commit: 'abc', pipeline: '42' })).toBe(
-      'https://fk.test/api/v1/audits?branch=feat%2Fa+b&commit=abc&pipeline=42'
+    expect(buildUploadUrl({ apiUrl: 'https://fk.test', branch: 'feat/a b', commit: 'abc', pipeline: '42', project: 'my.site' })).toBe(
+      'https://fk.test/api/v1/audits?branch=feat%2Fa+b&commit=abc&pipeline=42&project=my.site'
     );
   });
 

@@ -16,7 +16,7 @@ const health = (over: Partial<ProjectHealth> = {}): ProjectHealth => ({
   windowDays: 14, minRuns: 3, defaultBranch: 'main', lastRunAt: '2026-07-10T11:48:00Z', totalTests: 5,
   counts: { broken: 0, failing: 0, flaky: 0, healthy: 5, 'insufficient-data': 0 },
   attentionCounts: { broken: 0, failing: 0, flaky: 0 }, attention: [], muted: { total: 0, firstName: null },
-  slower: { total: 0, firstName: null }, missing: { total: 0, firstName: null },
+  slower: { total: 0, firstName: null }, missing: { total: 0, firstName: null }, stoppedSuites: [],
   daily: [
     { date: '2026-07-09', runs: 0, failed: null, retried: null },
     { date: '2026-07-10', runs: 2, failed: 1, retried: 2 },
@@ -109,6 +109,19 @@ describe('+page (overview)', () => {
     await show();
     await expect.element(page.getByText('Jul 9: no runs')).toBeInTheDocument();
     await expect.element(page.getByText('Jul 10: 1 failure, 2 passed on retry')).toBeInTheDocument();
+  });
+
+  it('warns about the suites that no longer arrive, and links their last run', async () => {
+    const suite = {
+      lastRunId: 'r7', lastRunAt: '2026-07-05T02:00:00Z', tests: 200, firstTest: 'adds', firstFile: 'src/add.test.ts',
+    };
+    const screen = await show({ health: health({ stoppedSuites: [suite] }) });
+    await expect.element(page.getByRole('heading', { name: 'A test suite no longer arrives' })).toBeInTheDocument();
+    await expect.element(page.getByRole('link', { name: /200 tests, last received Jul 5 src\/add\.test\.ts/ }))
+      .toHaveAttribute('href', '/runs/r7?project=p1');
+    screen.unmount();
+    await show();
+    await expect.element(page.getByText(/no longer arrive/)).not.toBeInTheDocument();
   });
 
   it('links the tests that changed, only when there are some', async () => {

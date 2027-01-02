@@ -961,6 +961,7 @@ describeWithDb('Projects API Integration Tests', () => {
           windowDays: 14, minRuns: 3, defaultBranch: 'main', lastRunAt: null, totalTests: 0,
           attention: [], muted: { total: 0, firstName: null },
           slower: { total: 0, firstName: null }, missing: { total: 0, firstName: null },
+          stoppedSuites: [],
         });
         expect(body.daily).toHaveLength(14);
         expect(body.daily.every((d: any) => d.runs === 0 && d.failed === null && d.retried === null)).toBe(true);
@@ -1111,6 +1112,32 @@ describeWithDb('Projects API Integration Tests', () => {
         }
         expect(byName.steady).toMatchObject({ slowdown: null, missing: null });
         expect(byName['other suite'].missing).toBeNull();
+      } finally {
+        await db.delete(projects).where(eq(projects.id, project.id));
+      }
+    });
+  });
+
+  describe('a suite that is no longer sent', () => {
+    it('is on the home page with its last run', async () => {
+      const [project] = await db
+        .insert(projects).values({ name: `stopped-${randomUUID()}`, tokenHash: randomUUID() }).returning();
+      try {
+        const upload = async (day: number, testName: string, testFile: string) => {
+          const createdAt = new Date(Date.now() - day * 86_400_000);
+          const [run] = await db.insert(testRuns)
+            .values({ projectId: project.id, branch: 'main', commitSha: `c${day}`, createdAt }).returning();
+          await db.insert(testResults).values({ testRunId: run.id, testName, testFile, status: 'passed', createdAt });
+          return run.id;
+        };
+        for (let day = 8; day >= 1; day--) await upload(day, 'browser', 'b.spec.ts');
+        const nights = [];
+        for (const day of [8, 7, 6]) nights.push(await upload(day, 'unit', 'u.test.ts'));
+
+        const health = await (await app.request(`/api/v1/projects/${project.id}/health`)).json();
+        expect(health.stoppedSuites).toEqual([
+          { lastRunId: nights[2], lastRunAt: expect.any(String), tests: 1, firstTest: 'unit', firstFile: 'u.test.ts' },
+        ]);
       } finally {
         await db.delete(projects).where(eq(projects.id, project.id));
       }

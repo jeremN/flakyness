@@ -7,6 +7,7 @@
   import DailyProblems from '#lib/components/home/DailyProblems.svelte';
   import HealthSummary from '#lib/components/home/HealthSummary.svelte';
   import LatestRuns from '#lib/components/home/LatestRuns.svelte';
+  import StoppedSuites from '#lib/components/home/StoppedSuites.svelte';
   import WaitingForReport from '#lib/components/home/WaitingForReport.svelte';
   import { healthNotes } from '#lib/health.js';
 
@@ -47,6 +48,9 @@
 {:else}
   <div class="grid items-start gap-3 md:gap-4 xl:grid-cols-[minmax(0,1fr)_300px]">
     <div class="flex min-w-0 flex-col gap-3 md:gap-4">
+      {#if data.health.stoppedSuites.length > 0}
+        <StoppedSuites suites={data.health.stoppedSuites} projectId={data.selectedProject.id} />
+      {/if}
       <HealthSummary health={data.health} now={data.now} />
       <!-- Keyed: an open filter or an undo message belongs to one project. -->
       {#key data.selectedProject.id}

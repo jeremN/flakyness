@@ -25,6 +25,10 @@ export function healthHeadline(
   return totalTests === 1 ? 'The only test is healthy' : `All ${totalTests} tests are healthy`;
 }
 
+export function stoppedSuitesTitle(count: number): string {
+  return count === 1 ? 'A test suite no longer arrives' : `${count} test suites no longer arrive`;
+}
+
 /** The links under the problems of the home page: what changed, and what is muted. */
 export function healthNotes({ slower, missing, muted }: Pick<ProjectHealth, 'slower' | 'missing' | 'muted'>) {
   const notes = [

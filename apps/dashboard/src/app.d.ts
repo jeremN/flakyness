@@ -73,6 +73,16 @@ export interface TestChanges {
   missing: { lastSeen: string; missedRuns: number } | null;
 }
 
+// A whole suite that is no longer sent, while the project sends others.
+export interface StoppedSuite {
+  lastRunId: string;
+  lastRunAt: string;
+  tests: number;
+  // One test of the suite, to recognise it.
+  firstTest: string;
+  firstFile: string | null;
+}
+
 export interface ProjectHealth {
   windowDays: number;
   minRuns: number;
@@ -85,6 +95,8 @@ export interface ProjectHealth {
   muted: { total: number; firstName: string | null };
   slower: { total: number; firstName: string | null };
   missing: { total: number; firstName: string | null };
+  // Largest first.
+  stoppedSuites: StoppedSuite[];
   // `null`, not 0, on a day without runs.
   daily: { date: string; runs: number; failed: number | null; retried: number | null }[];
 }

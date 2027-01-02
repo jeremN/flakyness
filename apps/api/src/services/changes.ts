@@ -109,19 +109,35 @@ export function judgeMissing(seen: Date[], missed: Date[], minRuns: number): Mis
   return absence > longestGap * MISSING_GAP_RATIO ? { lastSeen, missedRuns: missed.length } : null;
 }
 
-interface Run {
+export interface Run {
+  id: string;
   at: Date;
   tests: Set<string>;
+}
+
+/** The runs of a branch with the names of their tests, oldest first. */
+export function groupRuns(rows: ChangeRow[], branch: string): Run[] {
+  const runs = new Map<string, Run>();
+  for (const row of rows) {
+    if (row.branch !== branch) continue;
+    const run = runs.get(row.testRunId);
+    if (run) run.tests.add(row.testName);
+    else runs.set(row.testRunId, { id: row.testRunId, at: row.createdAt, tests: new Set([row.testName]) });
+  }
+  return [...runs.values()].sort(byDate);
+}
+
+export function countShared(a: ReadonlySet<string>, b: ReadonlySet<string>): number {
+  const [small, large] = a.size < b.size ? [a, b] : [b, a];
+  let shared = 0;
+  for (const name of small) if (large.has(name)) shared++;
+  return shared;
 }
 
 /** Whether `run` holds enough of the tests of `reference` to be the same suite. */
 function isSameSuite(run: Run, reference: Run): boolean {
   const needed = reference.tests.size * SAME_SUITE_SHARE;
-  if (run.tests.size < needed) return false;
-  const [small, large] = run.tests.size < reference.tests.size ? [run.tests, reference.tests] : [reference.tests, run.tests];
-  let shared = 0;
-  for (const name of small) if (large.has(name)) shared++;
-  return shared >= needed;
+  return run.tests.size >= needed && countShared(run.tests, reference.tests) >= needed;
 }
 
 const byDate = (a: { at: Date }, b: { at: Date }) => a.at.getTime() - b.at.getTime();
@@ -151,25 +167,25 @@ function judge(rows: ChangeRow[], seen: Date[], laterRuns: Date[], minRuns: numb
   return { missing, slowdown: missing ? null : judgeSlowdown(passesOf(rows)) };
 }
 
-/** The tests of `rows` that got slower or stopped running. The others are left out. */
+/**
+ * The tests of `rows` that got slower or stopped running. The others are left
+ * out. `ordered` is `groupRuns` of the same rows, for a caller that has it.
+ */
 export function computeChanges(
   rows: ChangeRow[],
   config: ChangeConfig,
-  mutes: ReadonlyMap<string, MuteState>
+  mutes: ReadonlyMap<string, MuteState>,
+  ordered: Run[] = groupRuns(rows, config.defaultBranch)
 ): Map<string, TestChanges> {
-  const runs = new Map<string, Run>();
+  const runs = new Map(ordered.map((run) => [run.id, run]));
   const byTest = new Map<string, ChangeRow[]>();
   for (const row of rows) {
     if (row.branch !== config.defaultBranch) continue;
-    const run = runs.get(row.testRunId);
-    if (run) run.tests.add(row.testName);
-    else runs.set(row.testRunId, { at: row.createdAt, tests: new Set([row.testName]) });
     const list = byTest.get(row.testName);
     if (list) list.push(row);
     else byTest.set(row.testName, [row]);
   }
 
-  const ordered = [...runs.values()].sort(byDate);
   // Most tests share their latest run, so this is computed once per run.
   const laterOfSuite = new Map<Run, Date[]>();
   const later = (last: Run): Date[] => {

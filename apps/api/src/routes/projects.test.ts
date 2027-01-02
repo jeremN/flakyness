@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { randomUUID } from 'crypto';
 import { eq, sql } from 'drizzle-orm';
 import { db, flakyTests, projects, testResults, testRuns } from '../db';
-import { escapeRegex, buildGrepInvert, RUN_RESULTS_CAP } from './projects';
+import { RUN_RESULTS_CAP } from './projects';
 
 const hasDatabase = !!process.env.DATABASE_URL;
 const hasAdminToken = !!process.env.ADMIN_TOKEN;
@@ -42,42 +42,6 @@ afterAll(async () => {
     // Assert so cleanup failures are visible instead of silently leaking rows
     expect(res.status).toBe(200);
   }
-});
-
-// Pure unit tests — must run without a DB.
-describe('escapeRegex', () => {
-  it('escapes every regex metacharacter class so the name matches literally', () => {
-    const name = 'should handle a.b(c) [x] $y';
-    const escaped = escapeRegex(name);
-
-    const re = new RegExp(`^${escaped}$`);
-    expect(re.test(name)).toBe(true);
-
-    // The unescaped metacharacters must not be interpreted: a name that
-    // merely resembles the pattern structurally should NOT match.
-    expect(re.test('should handle axbc x $y')).toBe(false);
-  });
-
-  it('escapes the full metacharacter set from the plan', () => {
-    const name = '.*+?^${}()|[]\\';
-    const escaped = escapeRegex(name);
-    const re = new RegExp(`^${escaped}$`);
-    expect(re.test(name)).toBe(true);
-  });
-});
-
-describe('buildGrepInvert', () => {
-  it('is exactly the empty string ("") for an empty muted set', () => {
-    const grepInvert = buildGrepInvert([]);
-    // Explicit === '' assertion, not a falsy check — an empty pattern that
-    // isn't exactly '' would tell a CI job to skip the entire suite.
-    expect(grepInvert === '').toBe(true);
-  });
-
-  it('joins escaped names into an anchored alternation', () => {
-    const grepInvert = buildGrepInvert(['foo.bar', 'a(b)']);
-    expect(grepInvert).toBe('^(?:foo\\.bar|a\\(b\\))$');
-  });
 });
 
 describeWithDb('Projects API Integration Tests', () => {

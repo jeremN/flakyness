@@ -37,14 +37,14 @@ describe.skipIf(!DB)('reconcileQuarantine — rule path', () => {
 
   // Backlog #16 (mutation gate): pins the VALUES a rule-driven promotion
   // writes, not just its outcome. Mixed statuses so the flake rate counts
-  // `failed` and `flaky` only: 3 failed + 1 flaky of 8 results = 0.5. A
-  // skipped or passed result counted as bad would give 1.0 or 0.875.
+  // `failed` and `flaky` only, over the results that are not skipped:
+  // 3 failed + 1 flaky of 8 = 0.5.
   it('a rule-driven promotion records the slice flake rate, run count and rule provenance', async () => {
     const p = await project();
     const [rule] = await db.insert(quarantineRules).values({ projectId: p.id, position: 0, action: 'quarantine', conditionType: 'consecutive', consecutiveFailures: 3, selectorBranch: 'main' }).returning();
     for (let d = 0; d < 3; d++) await run(p.id, 'M', 'failed', 'main', d, 'e2e/m.spec.ts');
     await run(p.id, 'M', 'flaky', 'main', 3, 'e2e/m.spec.ts');
-    for (const d of [4, 5]) await run(p.id, 'M', 'passed', 'main', d, 'e2e/m.spec.ts');
+    for (const d of [4, 5, 8, 9]) await run(p.id, 'M', 'passed', 'main', d, 'e2e/m.spec.ts');
     for (const d of [6, 7]) await run(p.id, 'M', 'skipped', 'main', d, 'e2e/m.spec.ts');
 
     const transitions = await reconcileQuarantine(p.id, asOverrides(p));
@@ -95,7 +95,7 @@ describe.skipIf(!DB)('reconcileQuarantine — rule path', () => {
     const p = await project({ quarantineThreshold: '0.10' });
     await db.insert(quarantineRules).values({ projectId: p.id, position: 0, action: 'quarantine', conditionType: 'flake_rate', flakeThreshold: '0.50', minRuns: 2, selectorBranch: 'release/*' });
     // Active flaky test on main (rule targets release/* only → no rule matches).
-    for (let d = 0; d < 3; d++) await run(p.id, 'M', 'failed', 'main', d);
+    for (const [d, status] of ['flaky', 'failed', 'passed'].entries()) await run(p.id, 'M', status, 'main', d);
     await db.insert(flakyTests).values({ projectId: p.id, testName: 'M', flakeRate: '0.9000', totalRuns: 3, status: 'active' });
     await reconcileQuarantine(p.id, asOverrides(p));
     const [row] = await db.select().from(flakyTests).where(eq(flakyTests.projectId, p.id));
@@ -104,13 +104,24 @@ describe.skipIf(!DB)('reconcileQuarantine — rule path', () => {
     expect(ev.ruleId).toBeNull(); // legacy path → no rule id
   });
 
-  it('rule-less project is byte-for-byte the legacy behavior (regression guard)', async () => {
+  it('a project without rules follows its own threshold', async () => {
     const p = await project({ quarantineThreshold: '0.10' });
-    for (let d = 0; d < 3; d++) await run(p.id, 'L', 'failed', 'main', d);
+    for (const [d, status] of ['flaky', 'failed', 'passed'].entries()) await run(p.id, 'L', status, 'main', d);
     await db.insert(flakyTests).values({ projectId: p.id, testName: 'L', flakeRate: '0.9000', totalRuns: 3, status: 'active' });
     await reconcileQuarantine(p.id, asOverrides(p));
     const [row] = await db.select().from(flakyTests).where(eq(flakyTests.projectId, p.id));
     expect(row.status).toBe('ignored');
+  });
+
+  it('a flake-rate rule hides an unstable test, never one that always fails', async () => {
+    const p = await project();
+    await db.insert(quarantineRules).values({ projectId: p.id, position: 0, action: 'quarantine', conditionType: 'flake_rate', flakeThreshold: '0.50', minRuns: 2 });
+    for (let d = 0; d < 4; d++) {
+      await run(p.id, 'down', 'failed', 'main', d);
+      await run(p.id, 'unstable', d % 2 ? 'passed' : 'failed', 'main', d);
+    }
+    const entered = await reconcileQuarantine(p.id, asOverrides(p));
+    expect(entered.map((t) => t.testName)).toEqual(['unstable']);
   });
 
   it('a manually-muted test is immune to a matching quarantine rule (never converted to auto)', async () => {

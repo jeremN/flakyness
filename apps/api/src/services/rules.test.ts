@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { globToRegExp, evaluateRules, type EvalRule, type TestSliceResult } from './rules';
+import { matchesGlob, evaluateRules, type EvalRule, type TestSliceResult } from './rules';
 
 const at = (iso: string) => new Date(iso);
 // Fixed evaluation clock. All the default-window (14d) fixtures below sit on
@@ -10,25 +10,37 @@ const NOW = new Date('2026-07-25T00:00:00Z');
 const r = (status: string, branch = 'main', file = 'e2e/a.spec.ts', tags: string[] = [], iso = '2026-07-24T00:00:00Z'): TestSliceResult =>
   ({ status, branch, testFile: file, tags, createdAt: at(iso) });
 
-describe('globToRegExp', () => {
+describe('matchesGlob', () => {
   it('* matches within a path segment but not across /', () => {
-    expect(globToRegExp('release/*').test('release/1.0')).toBe(true);
-    expect(globToRegExp('release/*').test('release/1.0/rc')).toBe(false);
+    expect(matchesGlob('release/*', 'release/1.0')).toBe(true);
+    expect(matchesGlob('release/*', 'release/1.0/rc')).toBe(false);
   });
   it('** matches across segments', () => {
-    expect(globToRegExp('e2e/**').test('e2e/sub/a.spec.ts')).toBe(true);
+    expect(matchesGlob('e2e/**', 'e2e/sub/a.spec.ts')).toBe(true);
   });
   it('is anchored full-string (no partial match)', () => {
-    expect(globToRegExp('main').test('maintenance')).toBe(false);
+    expect(matchesGlob('main', 'maintenance')).toBe(false);
   });
   it('escapes regex metacharacters in the literal parts', () => {
-    expect(globToRegExp('a.b').test('a.b')).toBe(true);
-    expect(globToRegExp('a.b').test('axb')).toBe(false);
+    expect(matchesGlob('a.b', 'a.b')).toBe(true);
+    expect(matchesGlob('a.b', 'axb')).toBe(false);
+  });
+  it('takes ** as zero characters or more, several times over', () => {
+    expect(matchesGlob('**/a/**', '/a/')).toBe(true);
+    expect(matchesGlob('e2e/**/login*.ts', 'e2e/auth/login.spec.ts')).toBe(true);
+    expect(matchesGlob('***', 'a/b')).toBe(true);
+    expect(matchesGlob('', '')).toBe(true);
+    expect(matchesGlob('', 'a')).toBe(false);
+  });
+  it('stays fast whatever the glob', () => {
+    const start = performance.now();
+    expect(matchesGlob(`${'**a'.repeat(50)}b`, 'a'.repeat(500))).toBe(false);
+    expect(performance.now() - start).toBeLessThan(500);
   });
   it('? matches exactly one char within a segment', () => {
-    expect(globToRegExp('a?c').test('abc')).toBe(true);
-    expect(globToRegExp('a?c').test('a/c')).toBe(false);
-    expect(globToRegExp('a?c').test('ac')).toBe(false);
+    expect(matchesGlob('a?c', 'abc')).toBe(true);
+    expect(matchesGlob('a?c', 'a/c')).toBe(false);
+    expect(matchesGlob('a?c', 'ac')).toBe(false);
   });
 });
 
@@ -83,6 +95,12 @@ describe('evaluateRules — flake_rate condition (on the matching slice)', () =>
   it('does not fire below minRuns even if rate is high (rule still owns → leave)', () => {
     const d = evaluateRules([rule({ minRuns: 5 })], [r('failed')], NOW);
     expect(d).toMatchObject({ kind: 'leave' }); // matched a quarantine rule, condition did not fire
+  });
+  it('leaves skipped results out of the rate and of the runs', () => {
+    const skipped = [r('skipped'), r('skipped')];
+    expect(evaluateRules([rule({ flakeThreshold: 0.5, minRuns: 2 })], [r('failed'), r('passed'), ...skipped], NOW).kind).toBe('quarantine');
+    expect(evaluateRules([rule({ flakeThreshold: 0, minRuns: 2 })], [r('failed'), ...skipped], NOW).kind).toBe('leave');
+    expect(evaluateRules([rule({ flakeThreshold: 0, minRuns: null })], skipped, NOW).kind).toBe('leave');
   });
   it('flaky counts toward the numerator like failed', () => {
     const d = evaluateRules([rule({ flakeThreshold: 0.5, minRuns: 2 })], [r('flaky'), r('passed')], NOW); // 1/2 = 0.5

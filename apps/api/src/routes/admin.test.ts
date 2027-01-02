@@ -1390,10 +1390,7 @@ describeAdmin('Admin API Integration Tests', () => {
       expect(res.status).toBe(400);
     });
 
-    // globToRegExp (services/rules.ts) escapes every regex metacharacter and
-    // never throws, so there is no string that fails the schema's glob
-    // refine — an "invalid glob" input does not exist. Instead this proves a
-    // valid glob round-trips through create untouched.
+    // Every string is a valid glob, so there is no invalid one to refuse.
     it('round-trips a valid glob selector through create', async () => {
       const projectId = await createRulesProject('valid-glob');
       const res = await createRule(projectId, { selectorBranch: 'release/*' });

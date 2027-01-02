@@ -10,7 +10,6 @@ import { passwordChangeGate } from '../middleware/password-change';
 import { logger } from '../middleware/logger';
 import { resolveProjectConfig } from '../services/flakiness';
 import { deleteStaleRuns, retentionCutoff, staleRunsFilter } from '../services/retention';
-import { globToRegExp } from '../services/rules';
 import { VERSION } from '../version';
 import { getAccess, loadScopedProject, uuidSchema } from '../middleware/access';
 import {
@@ -114,20 +113,6 @@ const globField = (max: number) =>
     .string()
     .min(1)
     .max(max)
-    // globToRegExp (services/rules.ts) escapes every regex metacharacter, so
-    // it never throws — every string is a syntactically valid glob. This
-    // refine is harmless defense-in-depth, not a reachable failure path.
-    .refine(
-      (g) => {
-        try {
-          void globToRegExp(g);
-          return true;
-        } catch {
-          return false;
-        }
-      },
-      { message: 'invalid glob' }
-    )
     .nullable()
     .optional();
 

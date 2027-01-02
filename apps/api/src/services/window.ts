@@ -39,22 +39,26 @@ export interface SelectorColumns {
 
 type PackedResult = [run: number, status: string, durationMs: number | null, createdAt: number, file?: string | null, tags?: string[] | null];
 
-/**
- * Every test with at least one result since `start`. `selectors: true` also
- * reads the file and the tags of each result, which only the quarantine rules
- * need. Ends the query when the caller stops early.
- */
-export function streamHistories(projectId: string, start: Date): AsyncGenerator<TestHistory>;
+interface StreamOptions {
+  /** Also read the file and the tags of each result, which only the quarantine rules need. */
+  selectors?: boolean;
+  /** Only these tests. All of them when left out. */
+  testNames?: string[];
+}
+
+/** Every test with at least one result since `start`. Ends the query when the caller stops early. */
 export function streamHistories(
   projectId: string,
   start: Date,
-  options: { selectors: true }
+  options: StreamOptions & { selectors: true }
 ): AsyncGenerator<TestHistory<WindowRow & SelectorColumns>>;
+export function streamHistories(projectId: string, start: Date, options?: StreamOptions): AsyncGenerator<TestHistory>;
 export async function* streamHistories(
   projectId: string,
   start: Date,
-  options?: { selectors: true }
+  { selectors, testNames }: StreamOptions = {}
 ): AsyncGenerator<TestHistory<WindowRow & Partial<SelectorColumns>>> {
+  if (testNames?.length === 0) return;
   const runs = await db
     .select({ id: testRuns.id, branch: testRuns.branch, commitSha: testRuns.commitSha })
     .from(testRuns)
@@ -68,12 +72,13 @@ export async function* streamHistories(
       (array_agg(r.test_file order by r.created_at desc))[1] as test_file,
       json_agg(json_build_array(
         run.position, r.status, r.duration_ms, floor(extract(epoch from r.created_at) * 1000)
-        ${options?.selectors ? sql`, r.test_file, r.tags` : sql``}
+        ${selectors ? sql`, r.test_file, r.tags` : sql``}
       )) as results
     from unnest(string_to_array(${runs.map((run) => run.id).join(',')}, ',')::uuid[])
       with ordinality as run(id, position)
     join test_results r on r.test_run_id = run.id
     where r.created_at >= ${start.toISOString()}
+      ${testNames ? sql`and r.test_name in (select jsonb_array_elements_text(${JSON.stringify(testNames)}::text::jsonb))` : sql``}
     group by r.test_name`;
 
   for await (const batch of query.cursor(CURSOR_TESTS)) {
@@ -85,7 +90,7 @@ export async function* streamHistories(
           const run = runs[position - 1];
           const row = {
             testName: test.test_name,
-            testFile: options?.selectors ? (file ?? null) : test.test_file,
+            testFile: selectors ? (file ?? null) : test.test_file,
             status,
             durationMs,
             createdAt: new Date(createdAt),
@@ -93,7 +98,7 @@ export async function* streamHistories(
             branch: run.branch,
             commitSha: run.commitSha,
           };
-          return options?.selectors ? { ...row, tags: tags ?? [] } : row;
+          return selectors ? { ...row, tags: tags ?? [] } : row;
         }),
       };
     }

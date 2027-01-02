@@ -1,11 +1,21 @@
 name: Docker Publish
 
+# Merging a pull request that changes the version publishes it: the images
+# first, then the GitHub release and its tag. Any other push to main stops
+# after the first job. Pushing a full version tag by hand still works.
 on:
   push:
+    branches: [main]
     tags:
       # Full versions only. The GitHub Action's moving `v1` tag must not
       # publish images.
       - "v*.*.*"
+
+# Two merges in a row must not publish the same version twice.
+concurrency: docker-publish
+
+permissions:
+  contents: read
 
 env:
   REGISTRY: ghcr.io
@@ -15,8 +25,24 @@ env:
   DASHBOARD_IMAGE: jeremn/flakyness/dashboard
 
 jobs:
+  version:
+    name: Check the version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      latest: ${{ steps.meta.outputs.latest }}
+      publish: ${{ steps.meta.outputs.publish }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - name: Extract and check version
+        id: meta
+        run: scripts/release-version.sh >> "$GITHUB_OUTPUT"
+
   publish:
     name: Build & Push Images
+    needs: version
+    if: needs.version.outputs.publish == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -24,24 +50,6 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-
-      - name: Extract and check version
-        id: meta
-        run: |
-          version="${GITHUB_REF_NAME#v}"
-          for manifest in package.json apps/api/package.json apps/dashboard/package.json; do
-            found="$(jq -r .version "$manifest")"
-            if [ "$found" != "$version" ]; then
-              echo "::error file=$manifest::version is $found but the tag says $version"
-              exit 1
-            fi
-          done
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          # A pre-release such as v0.2.0-rc.1 must not become `latest`.
-          case "$version" in
-            *-*) echo "latest=false" >> "$GITHUB_OUTPUT" ;;
-            *) echo "latest=true" >> "$GITHUB_OUTPUT" ;;
-          esac
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4
@@ -61,13 +69,13 @@ jobs:
           push: true
           provenance: true
           tags: |
-            ${{ env.REGISTRY }}/${{ env.API_IMAGE }}:${{ steps.meta.outputs.version }}
-            ${{ steps.meta.outputs.latest == 'true' && format('{0}/{1}:latest', env.REGISTRY, env.API_IMAGE) || '' }}
+            ${{ env.REGISTRY }}/${{ env.API_IMAGE }}:${{ needs.version.outputs.version }}
+            ${{ needs.version.outputs.latest == 'true' && format('{0}/{1}:latest', env.REGISTRY, env.API_IMAGE) || '' }}
           cache-from: type=gha,scope=api
           cache-to: type=gha,mode=max,scope=api
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-            org.opencontainers.image.version=${{ steps.meta.outputs.version }}
+            org.opencontainers.image.version=${{ needs.version.outputs.version }}
 
       - name: Build & push Dashboard image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7
@@ -77,10 +85,35 @@ jobs:
           push: true
           provenance: true
           tags: |
-            ${{ env.REGISTRY }}/${{ env.DASHBOARD_IMAGE }}:${{ steps.meta.outputs.version }}
-            ${{ steps.meta.outputs.latest == 'true' && format('{0}/{1}:latest', env.REGISTRY, env.DASHBOARD_IMAGE) || '' }}
+            ${{ env.REGISTRY }}/${{ env.DASHBOARD_IMAGE }}:${{ needs.version.outputs.version }}
+            ${{ needs.version.outputs.latest == 'true' && format('{0}/{1}:latest', env.REGISTRY, env.DASHBOARD_IMAGE) || '' }}
           cache-from: type=gha,scope=dashboard
           cache-to: type=gha,mode=max,scope=dashboard
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-            org.opencontainers.image.version=${{ steps.meta.outputs.version }}
+            org.opencontainers.image.version=${{ needs.version.outputs.version }}
+
+  release:
+    name: Create the GitHub release
+    needs: [version, publish]
+    # A tag pushed by hand comes with the release its author writes.
+    if: github.ref_type == 'branch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      # Creates the tag too. A tag created with this token starts no other
+      # workflow, which is why the images are built above and not from the tag.
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+          LATEST: ${{ needs.version.outputs.latest }}
+        run: |
+          scripts/release-notes.sh "$VERSION" > "$RUNNER_TEMP/notes.md"
+          flags=(--latest)
+          if [ "$LATEST" != true ]; then flags=(--prerelease --latest=false); fi
+          gh release create "v$VERSION" --target "$GITHUB_SHA" --title "v$VERSION" \
+            --notes-file "$RUNNER_TEMP/notes.md" "${flags[@]}"

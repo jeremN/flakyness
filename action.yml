@@ -10,11 +10,22 @@ inputs:
     description: 'Base URL of your Flackyness instance, e.g. https://flackyness.example.com'
     required: true
   token:
-    description: 'Flackyness project token used to authenticate the report upload. Treat as a secret.'
-    required: true
+    description: >-
+      Flackyness project token used to authenticate the report upload. Treat as
+      a secret. Leave it out to upload with the identity of the job instead:
+      the job then needs the `id-token: write` permission.
+    required: false
+    default: ''
   project-id:
-    description: 'Flackyness project UUID, used to look up the quarantine (known-flaky) list.'
-    required: true
+    description: 'Flackyness project UUID, used to look up the quarantine (known-flaky) list. Required with `token`.'
+    required: false
+    default: ''
+  project:
+    description: >-
+      Without `token`, the name of the project to upload to, created by its
+      first upload. Defaults to the name of the repository.
+    required: false
+    default: ''
   report-path:
     description: 'Path to the Playwright JSON or JUnit XML report to upload.'
     required: false
@@ -39,6 +50,7 @@ runs:
         FLACKYNESS_API_URL: ${{ inputs.api-url }}
         FLACKYNESS_TOKEN: ${{ inputs.token }}
         FLACKYNESS_PROJECT_ID: ${{ inputs.project-id }}
+        FLACKYNESS_PROJECT: ${{ inputs.project }}
         FLACKYNESS_REPORT_PATH: ${{ inputs.report-path }}
         FLACKYNESS_COMMENT: ${{ inputs.comment }}
         FLACKYNESS_BRANCH: ${{ github.head_ref || github.ref_name }}

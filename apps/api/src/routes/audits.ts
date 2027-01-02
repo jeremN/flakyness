@@ -120,6 +120,7 @@ auditsRouter.post('/', zValidator('query', auditQuerySchema, validationHook), as
       success: true,
       auditRun: {
         id: run.id,
+        projectId: project.id,
         project: project.name,
         branch,
         commit: commit ?? null,

@@ -1,12 +1,19 @@
 import { createHash, randomBytes } from 'crypto';
 import { Context, MiddlewareHandler } from 'hono';
 import { HTTPException } from 'hono/http-exception';
-import { eq } from 'drizzle-orm';
-import { db, projects } from '../db';
+import { and, eq, like, sql } from 'drizzle-orm';
+import { db, projects, type Project } from '../db';
 import { extractBearerToken, tokensMatch } from './token';
-import { resolveAccessValue } from './access';
+import { resolveAccessValue, uuidSchema } from './access';
 import { getSessionUser } from './session';
 import { canEnterAdminApi } from '../services/auth/access';
+import {
+  githubOidcConfig,
+  looksLikeJwt,
+  verifyGithubToken,
+  type GithubIdentity,
+} from '../services/auth/github-oidc';
+import { logger } from './logger';
 
 // extractBearerToken/tokensMatch moved to the DB-free ./token module (so the
 // rate limiter can reuse them without importing the database). Re-exported here
@@ -28,11 +35,80 @@ export function generateToken(): string {
   return `flackyness_${randomBytes(24).toString('hex')}`;
 }
 
+/** The repository that signed this token, or null when it is not a GitHub one. */
+async function githubIdentity(token: string): Promise<GithubIdentity | null> {
+  const config = githubOidcConfig();
+  if (!config || !looksLikeJwt(token)) return null;
+
+  const result = await verifyGithubToken(token, config);
+  if (result.ok) return result.identity;
+  if (result.reason === 'unavailable') {
+    throw new HTTPException(503, { message: 'Could not verify the GitHub Actions token. Try again.' });
+  }
+  if (result.reason === 'owner-not-allowed') {
+    throw new HTTPException(403, {
+      message: 'The owner of this GitHub repository is not in GITHUB_OIDC_OWNER_IDS',
+    });
+  }
+  throw new HTTPException(401, { message: 'Invalid GitHub Actions token' });
+}
+
+// The name of a project, chosen by the workflow with `?project=`.
+const PROJECT_NAME = /^[\w.-][\w. -]{0,99}$/;
+
 /**
- * Bearer token authentication middleware for project tokens
+ * The project of a GitHub repository, created by its first upload. Every
+ * repository has its own projects: the key starts with the repository id from
+ * the verified token, so a workflow can't write to another one's project.
+ */
+async function findOrCreateGithubProject(
+  identity: GithubIdentity,
+  requested: string | undefined
+): Promise<Project> {
+  const name = requested || identity.repository.split('/')[1];
+  if (!PROJECT_NAME.test(name)) {
+    throw new HTTPException(400, {
+      message: 'Invalid project: 1 to 100 letters, digits, spaces, dots, hyphens or underscores',
+    });
+  }
+  // Without `?project=`, the key has no name: renaming the repository must
+  // not start a second project.
+  const source = `${identity.repositoryId}:${requested || ''}`;
+  const find = () => db.query.projects.findFirst({ where: eq(projects.githubSource, source) });
+
+  const existing = await find();
+  if (existing) return existing;
+
+  const [created] = await db
+    .insert(projects)
+    // The column is mandatory. Nobody ever sees this token: an admin who
+    // wants one uses "rotate token".
+    .values({ name, githubSource: source, tokenHash: hashToken(generateToken()) })
+    .onConflictDoNothing()
+    .returning();
+  if (created) {
+    logger.info('Project created by its first upload', {
+      projectId: created.id,
+      projectName: name,
+      repository: identity.repository,
+    });
+    return created;
+  }
+
+  // Two first uploads at the same time, or a name that is already taken. A
+  // project that exists is never adopted: it may belong to someone else.
+  const concurrent = await find();
+  if (concurrent) return concurrent;
+  throw new HTTPException(409, {
+    message: `A project named "${name}" already exists. Upload with its token, or choose another name with ?project=`,
+  });
+}
+
+/**
+ * Bearer token authentication middleware for uploads
  *
- * Extracts the Bearer token from Authorization header,
- * hashes it, and looks up the corresponding project.
+ * Accepts a project token, or the identity token of a GitHub Actions job when
+ * the operator allowed its owner (services/auth/github-oidc.ts).
  * Sets `c.set('project', project)` on success.
  */
 export function projectAuth(): MiddlewareHandler {
@@ -49,11 +125,12 @@ export function projectAuth(): MiddlewareHandler {
     }
 
     const token = parts[1];
-    const tokenHash = hashToken(token);
-
-    const project = await db.query.projects.findFirst({
-      where: eq(projects.tokenHash, tokenHash),
-    });
+    const identity = await githubIdentity(token);
+    const project = identity
+      ? await findOrCreateGithubProject(identity, c.req.query('project'))
+      : await db.query.projects.findFirst({
+          where: eq(projects.tokenHash, hashToken(token)),
+        });
 
     if (!project) {
       throw new HTTPException(401, { message: 'Invalid project token' });
@@ -180,8 +257,15 @@ export function readAuth(
     if (resolveProjectId) {
       const wanted = resolveProjectId(c);
       if (wanted) {
+        const identity = await githubIdentity(token);
         const project = await db.query.projects.findFirst({
-          where: eq(projects.tokenHash, hashToken(token)),
+          where: identity
+            ? and(
+                // Postgres refuses to compare a uuid column with anything else.
+                uuidSchema.safeParse(wanted).success ? eq(projects.id, wanted) : sql`false`,
+                like(projects.githubSource, `${identity.repositoryId}:%`)
+              )
+            : eq(projects.tokenHash, hashToken(token)),
         });
         // Both predicates matter: a valid project token that targets a
         // DIFFERENT project must be rejected. This is what closes the

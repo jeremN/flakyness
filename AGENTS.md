@@ -312,6 +312,13 @@ SvelteKit dashboard. Deep context: `.agent/CONTEXT.md`. API contract:
   actually stops the recurring PR noise) — and because the sync runs that
   direction, doing it there also covers `ggshield` if it is ever added.
 
+- **An upload has two kinds of credentials**: a project token, or the identity
+  token of a GitHub Actions job (`services/auth/github-oidc.ts`, resolved in
+  `projectAuth()` and `readAuth()`). The second creates the project on its first
+  upload. `projects.github_source` is the link, keyed on the numeric repository
+  id: never match on a repository or project name, which anyone can take.
+- **Merging a version change publishes it** (`docker-publish.yml`): images, then
+  the GitHub release. Don't bump `version` in an unrelated pull request.
 - **Audits are not tests (plan 060).** `audit_runs`/`audit_results` are a
   separate ingest path (`POST /api/v1/audits`) and must never feed
   `updateFlakyTests`, quarantine, or `test_runs`. Regressions are computed by

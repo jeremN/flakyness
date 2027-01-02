@@ -6,6 +6,8 @@ export interface UploadTarget {
   branch?: string;
   commit?: string;
   pipeline?: string;
+  /** Only read by the API for an upload without a project token. */
+  project?: string;
 }
 
 /** Regression shape returned by POST /api/v1/audits (see apps/api/src/services/audits.ts). */
@@ -28,7 +30,7 @@ export interface UploadResponse {
   regressions: Regression[];
 }
 
-export function buildUploadUrl({ apiUrl, branch, commit, pipeline }: Omit<UploadTarget, 'token'>): string {
+export function buildUploadUrl({ apiUrl, branch, commit, pipeline, project }: Omit<UploadTarget, 'token'>): string {
   // RELATIVE path against a slash-terminated base, so a path prefix survives:
   // https://host/flaky -> https://host/flaky/api/v1/audits. An absolute
   // '/api/v1/audits' would silently drop it (and send the token to whatever
@@ -37,6 +39,7 @@ export function buildUploadUrl({ apiUrl, branch, commit, pipeline }: Omit<Upload
   if (branch) url.searchParams.set('branch', branch);
   if (commit) url.searchParams.set('commit', commit);
   if (pipeline) url.searchParams.set('pipeline', pipeline);
+  if (project) url.searchParams.set('project', project);
   return url.href;
 }
 

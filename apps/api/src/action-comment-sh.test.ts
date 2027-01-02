@@ -52,7 +52,10 @@ const MOCK_CURL_LINES = [
   '  } >> "$MOCK_CURL_LOG"',
   'fi',
   '',
-  'if [[ "$url" == *"/api/v1/reports"* ]]; then',
+  'if [[ "$url" == *"/oidc-token"* ]]; then',
+  '  printf \'%s\' "${MOCK_OIDC_BODY:-}"',
+  '  exit 0',
+  'elif [[ "$url" == *"/api/v1/reports"* ]]; then',
   '  status="${MOCK_REPORTS_STATUS:-201}"',
   '  body="${MOCK_REPORTS_BODY:-}"',
   'elif [[ "$url" == *"/quarantine"* ]]; then',
@@ -184,6 +187,7 @@ function baseEnv(): NodeJS.ProcessEnv {
       k.startsWith('FLACKYNESS_') ||
       k.startsWith('GH_') ||
       k.startsWith('GITHUB_') ||
+      k.startsWith('ACTIONS_') ||
       k.startsWith('MOCK_')
     ) {
       continue;
@@ -213,6 +217,65 @@ function writeReportFile(dir: string, name: string, content: string): string {
 }
 
 describe('comment.sh', () => {
+  describe('without a token, in a job with the id-token permission', () => {
+    function run(overrides: Record<string, string> = {}) {
+      const dir = newTempDir('flackyness-comment-work-');
+      const curlLog = path.join(dir, 'curl.log');
+      const result = runCommentSh({
+        FLACKYNESS_API_URL: 'https://mock.example/',
+        FLACKYNESS_REPORT_PATH: writeReportFile(dir, 'report.json', SAMPLE_REPORT_JSON),
+        FLACKYNESS_COMMIT: 'abc',
+        FLACKYNESS_COMMENT: 'false',
+        ACTIONS_ID_TOKEN_REQUEST_URL: 'https://mock.example/oidc-token?v=2',
+        ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'request-token',
+        MOCK_OIDC_BODY: '{"value":"aa.bb.cc"}',
+        MOCK_REPORTS_BODY: '{"testRun":{"projectId":"from-api"}}',
+        MOCK_CURL_LOG: curlLog,
+        ...overrides,
+      });
+      return { ...result, calls: readFileSync(curlLog, 'utf8').split('\n').filter(Boolean) };
+    }
+
+    it('uploads with the identity of the job and reads the project id from the answer', () => {
+      const { status, stdout, calls } = run({ FLACKYNESS_PROJECT: 'my site' });
+      expect(status).toBe(0);
+      const oidc = calls.find((call) => call.includes('/oidc-token'));
+      expect(oidc).toContain('Bearer request-token');
+      expect(oidc).toContain('&audience=https%3A%2F%2Fmock.example]');
+      const upload = calls.find((call) => call.includes('/api/v1/reports'));
+      expect(upload).toContain('Bearer aa.bb.cc');
+      expect(upload).toContain('&project=my%20site');
+      expect(calls.at(-1)).toContain('/api/v1/projects/from-api/quarantine');
+      expect(stdout).toContain('::add-mask::aa.bb.cc');
+    });
+
+    it('prefers the project token, and sends no project name with it', () => {
+      const { calls } = run({
+        FLACKYNESS_TOKEN: 't',
+        FLACKYNESS_PROJECT_ID: 'p',
+        FLACKYNESS_PROJECT: 'x',
+      });
+      expect(calls.some((call) => call.includes('/oidc-token'))).toBe(false);
+      expect(calls.find((call) => call.includes('/api/v1/reports'))).not.toContain('project=');
+    });
+
+    it('warns and exits 0 when GitHub gives no token, without uploading', () => {
+      const { status, stdout, calls } = run({ MOCK_OIDC_BODY: 'nope' });
+      expect(status).toBe(0);
+      expect(stdout).toContain('::warning::');
+      expect(calls.some((call) => call.includes('/api/v1/reports'))).toBe(false);
+    });
+
+    it('shows why the API refused the upload', () => {
+      const { status, stdout } = run({
+        MOCK_REPORTS_STATUS: '409',
+        MOCK_REPORTS_BODY: '{"error":"name taken"}',
+      });
+      expect(status).toBe(0);
+      expect(stdout).toContain('HTTP 409: name taken');
+    });
+  });
+
   describe('case 1: missing required input is the ONLY non-zero exit', () => {
     it('exits 1 and names api-url when it is missing', () => {
       const dir = newTempDir('flackyness-comment-work-');
@@ -297,7 +360,7 @@ describe('comment.sh', () => {
     it('mutation proof: turning that warn-path exit 0 into exit 1 flips this test to a failure', () => {
       const original = readFileSync(COMMENT_SH, 'utf8');
       const anchor =
-        'warn "report upload failed (HTTP ${upload_status:-unreachable}) — degrading quietly, not failing the build."\n  exit 0\nfi';
+        'warn "report upload failed (HTTP ${upload_status:-unreachable}${upload_error:+: $upload_error}) — degrading quietly, not failing the build."\n  exit 0\nfi';
       expect(original).toContain(anchor); // guard: fail loudly if the source ever moves/changes shape
       const broken = anchor.replace('exit 0\nfi', 'exit 1\nfi');
 

@@ -12,6 +12,7 @@ import { extractBearerToken, tokensMatch } from './middleware/auth';
 import { sessionAuth } from './middleware/session';
 import { passwordChangeGate } from './middleware/password-change';
 import { apiRateLimit, trustedProxyWarning } from './middleware/rate-limit';
+import { githubOidcWarning } from './services/auth/github-oidc';
 import { closeDb } from './db';
 import { renderMetrics } from './metrics';
 
@@ -160,6 +161,9 @@ if (!isCookieSecure()) {
 // Same fires-once-at-boot shape as the two warnings above (plan 059 Task 0).
 const proxyWarning = trustedProxyWarning(process.env.TRUSTED_PROXY_IPS);
 if (proxyWarning) logger.warn(proxyWarning);
+
+const oidcWarning = githubOidcWarning();
+if (oidcWarning) logger.warn(oidcWarning);
 
 // Mount routes
 app.route('/api/v1/reports', reports);

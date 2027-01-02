@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2027-01-02)
+
+A new dashboard, built around the health of the tests, and the automatic
+deletion of old runs. No database migration.
 
 - `AUTO_PRUNE=true` deletes the runs past a project's `retentionDays` after each
   report upload. Off by default: without it, nothing changes.
